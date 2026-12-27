@@ -1,7 +1,9 @@
 //! Drives a [`Session`] with synthetic server events and a simulated player.
 
+#![allow(dead_code)] // Each test file uses a different part of this module.
+
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use omni_core::profile::Qwen3Vad;
+use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad, TextUnavailable};
 use omni_core::{Anomaly, ChunkId, Input, Output, Pcm, PlaybackId, Rendered, Session};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -132,23 +134,39 @@ pub struct Replay {
     pub completed: Vec<String>,
     pub interrupted: Vec<String>,
     pub anomalies: Vec<Anomaly>,
+    pub rejected: Vec<TextUnavailable>,
     /// Keeps player reports from reaching the session until released.
     pub hold_reports: bool,
     player: Player,
 }
 
 impl Replay {
-    pub fn connected() -> Self {
-        let mut replay = Self {
-            session: Session::new(Qwen3Vad::default()),
+    /// A session that has not heard from the server yet.
+    pub fn new(profile: impl Profile + Send + 'static) -> Self {
+        Self {
+            session: Session::new(profile),
             sent: Vec::new(),
             decodes: Vec::new(),
             completed: Vec::new(),
             interrupted: Vec::new(),
             anomalies: Vec::new(),
+            rejected: Vec::new(),
             hold_reports: false,
             player: Player::default(),
-        };
+        }
+    }
+
+    pub fn minicpm() -> Self {
+        let mut replay = Self::new(MiniCpmNative::default());
+        replay.server(json!({"type": "session.updated", "session": {
+            "capabilities": {"input_modes": ["append_audio_chunk", "append_text"]},
+            "extra_body": {"auto_response": true},
+        }}));
+        replay
+    }
+
+    pub fn qwen() -> Self {
+        let mut replay = Self::new(Qwen3Vad::default());
         replay.server(
             json!({"type": "session.updated", "session": {"audio": {"input": {
                 "turn_detection": {"type": "server_vad", "interrupt_response": true},
@@ -158,8 +176,8 @@ impl Replay {
     }
 
     /// Reply `old` with one second queued, of which 128 frames were heard.
-    pub fn playing_old() -> Self {
-        let mut replay = Self::connected();
+    pub fn playing_old(self) -> Self {
+        let mut replay = self;
         replay.server(created("old"));
         replay.server(audio("old", OLD));
         assert_eq!(replay.render(128), vec![OLD; 128]);
@@ -181,6 +199,7 @@ impl Replay {
                 Output::Stop { id } => self.player.stop(id),
                 Output::ReplyCompleted { response_id } => self.completed.push(response_id),
                 Output::ReplyInterrupted { response_id } => self.interrupted.push(response_id),
+                Output::TextRejected(reason) => self.rejected.push(reason),
                 Output::Anomaly(anomaly) => self.anomalies.push(anomaly),
             }
         }
@@ -224,6 +243,13 @@ impl Replay {
 
     pub fn buffered(&self) -> usize {
         self.player.queue.len()
+    }
+
+    pub fn sent_types(&self) -> Vec<&str> {
+        self.sent
+            .iter()
+            .map(|event| event["type"].as_str().unwrap())
+            .collect()
     }
 
     pub fn acks(&self) -> Vec<(&str, u64)> {

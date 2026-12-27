@@ -16,7 +16,7 @@ const SECOND: usize = RATE as usize;
 #[test]
 fn speech_stops_playback_whether_or_not_generation_finished() {
     for generated in [false, true] {
-        let mut replay = Replay::playing_old();
+        let mut replay = Replay::qwen().playing_old();
         if generated {
             replay.server(audio_done("old"));
             replay.server(done("old", "completed"));
@@ -35,7 +35,7 @@ fn speech_stops_playback_whether_or_not_generation_finished() {
 /// "Qwen cancellation preempts pending decode and does not delay the next response"
 #[test]
 fn next_reply_does_not_wait_for_an_interrupted_decode() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(wav("old"));
     assert_eq!(replay.decodes.len(), 1);
     replay.server(done("old", "cancelled"));
@@ -53,7 +53,7 @@ fn next_reply_does_not_wait_for_an_interrupted_decode() {
 /// "Qwen interruption rejects queued and late audio for the cancelled response"
 #[test]
 fn late_audio_for_an_interrupted_reply_is_dropped() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(audio("old", OLD));
     replay.server(done("old", "cancelled"));
     replay.server(audio("old", LATE));
@@ -63,7 +63,7 @@ fn late_audio_for_an_interrupted_reply_is_dropped() {
 /// "late cancellation of an old Qwen response does not clear a newer response"
 #[test]
 fn late_cancellation_leaves_the_next_reply_alone() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(done("old", "cancelled"));
     replay.server(created("new"));
     replay.server(audio("new", NEW));
@@ -77,7 +77,7 @@ fn late_cancellation_leaves_the_next_reply_alone() {
 /// "late old-response controls cannot invalidate a newer pending decode"
 #[test]
 fn late_cancellation_leaves_the_next_decode_alone() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(speech_started());
     replay.server(created("new"));
     replay.server(wav("new"));
@@ -91,7 +91,7 @@ fn late_cancellation_leaves_the_next_decode_alone() {
 /// "normal completion still waits for decoding before draining playback"
 #[test]
 fn normal_completion_waits_for_a_pending_decode() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(wav("old"));
     replay.server(audio_done("old"));
     replay.server(done("old", "completed"));
@@ -108,7 +108,7 @@ fn normal_completion_waits_for_a_pending_decode() {
 /// the event queue"
 #[test]
 fn interrupting_a_reply_releases_the_one_waiting_behind_it() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(wav("old"));
     replay.server(created("new"));
     replay.server(audio("new", NEW));
@@ -123,7 +123,7 @@ fn interrupting_a_reply_releases_the_one_waiting_behind_it() {
 /// audio drain"
 #[test]
 fn reply_completes_only_after_playback_and_generation_both_end() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(audio_done("old"));
     replay.render(SECOND);
     assert_eq!(replay.acks(), [("old", 1000)]);
@@ -137,7 +137,7 @@ fn reply_completes_only_after_playback_and_generation_both_end() {
 
 #[test]
 fn old_decode_cannot_stand_in_for_the_next_replys_decode() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(wav("old"));
     replay.server(speech_started());
     replay.server(created("new"));
@@ -151,7 +151,7 @@ fn old_decode_cannot_stand_in_for_the_next_replys_decode() {
 
 #[test]
 fn duplicate_completion_events_complete_a_reply_once() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     for _ in 0..2 {
         replay.server(audio_done("old"));
         replay.server(done("old", "completed"));
@@ -166,7 +166,7 @@ fn duplicate_completion_events_complete_a_reply_once() {
 
 #[test]
 fn old_player_reports_do_not_change_the_next_replys_progress() {
-    let mut replay = Replay::connected();
+    let mut replay = Replay::qwen();
     replay.hold_reports = true;
     replay.server(created("old"));
     replay.server(audio("old", OLD));
@@ -206,7 +206,7 @@ fn old_player_reports_do_not_change_the_next_replys_progress() {
 
 #[test]
 fn queue_that_empties_just_before_a_stop_is_acknowledged_once() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(done("old", "completed"));
     replay.hold_reports = true;
     replay.render(SECOND);
@@ -219,7 +219,7 @@ fn queue_that_empties_just_before_a_stop_is_acknowledged_once() {
 
 #[test]
 fn replies_play_in_order_when_generation_runs_ahead_of_playback() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(done("old", "completed"));
     replay.server(created("new"));
     replay.server(audio("new", NEW));
@@ -234,7 +234,7 @@ fn replies_play_in_order_when_generation_runs_ahead_of_playback() {
 
 #[test]
 fn speech_also_silences_a_reply_waiting_its_turn() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(done("old", "completed"));
     replay.server(created("new"));
     replay.server(audio("new", NEW));
@@ -250,7 +250,7 @@ fn speech_also_silences_a_reply_waiting_its_turn() {
 
 #[test]
 fn failed_decode_does_not_block_the_rest_of_the_reply() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(wav("old"));
     replay.server(audio("old", OLD));
     replay.server(done("old", "completed"));
@@ -268,7 +268,7 @@ fn failed_decode_does_not_block_the_rest_of_the_reply() {
 
 #[test]
 fn audio_without_a_response_id_is_flagged() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     let mut anonymous = audio("", LATE);
     anonymous.as_object_mut().unwrap().remove("response_id");
     replay.server(anonymous.clone());
@@ -287,7 +287,7 @@ fn audio_without_a_response_id_is_flagged() {
 
 #[test]
 fn microphone_uploads_through_an_interruption_and_stops_when_muted() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     let uploads = |replay: &Replay| {
         let is_append = |e: &&serde_json::Value| e["type"] == "input_audio_buffer.append";
         replay.sent.iter().filter(is_append).count()
@@ -308,7 +308,7 @@ fn microphone_uploads_through_an_interruption_and_stops_when_muted() {
 
 #[test]
 fn acknowledgement_matches_the_web_ui_wire_format() {
-    let mut replay = Replay::playing_old();
+    let mut replay = Replay::qwen().playing_old();
     replay.server(speech_started());
     assert_eq!(
         replay.sent,

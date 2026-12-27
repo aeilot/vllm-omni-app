@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Qwen replay cases run today. The MiniCPM, Swift and device tests are planned, and no app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The Swift and device tests are planned, and no app results are available yet.
 
 ## 1. Replay session events in Rust
 
@@ -15,9 +15,9 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 | Deliver duplicate completion events | Each reply completes at most once. |
 | Append MiniCPM text between two parts of a microphone unit | The text can be processed while the partial audio remains buffered. Later audio completes the unit without losing samples. |
 
-All but the MiniCPM case are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs). Run them with `cargo test`. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
+These cases are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs) and [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
 
-Repeat the shared playback checks with [MiniCPM playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). Check the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
+The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
 
 ## 2. Exercise the Swift bindings
 
@@ -28,7 +28,7 @@ Replay an interruption through the Swift bindings with a simulated native player
 Start a fresh session for each row. Confirm that one spoken request and reply work through the microphone and speaker. Keep the session open throughout the following steps.
 
 1. Say “I’m taking the train to Kyoto. Tell me a long story about the city.”
-2. While the story is playing, say “Stop.”
+2. While the story is playing, say “Stop.” If a MiniCPM reply continues, note that and press the stop button.
 3. Type “Change my destination to Osaka.”
 4. Ask aloud “Where am I going, and how am I getting there?”
 

@@ -1,10 +1,8 @@
-use super::{Action, AudioPayload, Profile};
+use super::{Action, Profile, wire};
 use crate::Pcm;
-use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde_json::{Value, json};
 
 const INPUT_RATE: u32 = 24_000;
-const DEFAULT_OUTPUT_RATE: u32 = 24_000;
 
 /// Qwen3-Omni with server-side voice activity detection (`qwen3-turn --vad`).
 #[derive(Debug)]
@@ -46,11 +44,6 @@ impl Profile for Qwen3Vad {
     }
 
     fn map_event(&mut self, event: &Value) -> Action {
-        let response_id = event["response_id"]
-            .as_str()
-            .or_else(|| event["response"]["id"].as_str())
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned);
         match event["type"].as_str().unwrap_or_default() {
             "session.created" => {
                 self.accept_turn_detection(event);
@@ -65,66 +58,22 @@ impl Profile for Qwen3Vad {
             "input_audio_buffer.speech_started" if self.interrupt_on_speech => {
                 Action::Interrupt { response_id: None }
             }
-            "output_audio_buffer.cleared" => Action::Interrupt { response_id },
-            "response.done" if event["response"]["status"] == "cancelled" => {
-                Action::Interrupt { response_id }
-            }
-            "response.done" => Action::ReplyGenerated { response_id },
-            "response.created" => Action::ReplyStarted { response_id },
-            "response.output_audio.delta" | "response.audio.delta" => Action::ReplyAudio {
-                response_id,
-                audio: audio_payload(event),
-            },
-            "response.output_audio.done" | "response.audio.done" => {
-                Action::ReplyAudioEnded { response_id }
-            }
-            _ => Action::Ignore,
+            _ => wire::reply_action(event),
         }
     }
 
     fn append_audio(&self, pcm: &Pcm) -> Value {
         json!({
             "type": "input_audio_buffer.append",
-            "audio": BASE64.encode(pcm.to_le_bytes()),
+            "audio": wire::encode_audio(pcm),
         })
     }
-
-    fn playback_ack(&self, response_id: &str, played_ms: u64) -> Value {
-        json!({
-            "type": "playback.ack",
-            "response_id": response_id,
-            "item_id": format!("item_{response_id}"),
-            "played_ms": played_ms,
-            "committed_ms": played_ms,
-        })
-    }
-}
-
-fn audio_payload(event: &Value) -> AudioPayload {
-    let Some(bytes) = event["delta"]
-        .as_str()
-        .and_then(|delta| BASE64.decode(delta).ok())
-    else {
-        return AudioPayload::Malformed;
-    };
-    let format = event["format"].as_str().unwrap_or("pcm16");
-    if !format.eq_ignore_ascii_case("pcm16") {
-        return AudioPayload::Encoded {
-            format: format.to_owned(),
-            bytes,
-        };
-    }
-    let sample_rate = event["sample_rate_hz"]
-        .as_u64()
-        .and_then(|rate| u32::try_from(rate).ok())
-        .filter(|rate| *rate > 0)
-        .unwrap_or(DEFAULT_OUTPUT_RATE);
-    AudioPayload::Pcm(Pcm::from_le_bytes(&bytes, sample_rate))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profile::AudioPayload;
 
     /// Ports "Qwen speech interruption follows accepted turn detection".
     #[test]

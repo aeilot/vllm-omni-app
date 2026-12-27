@@ -2,7 +2,7 @@
 
 A proposed macOS and iOS client for talking to open-source Omni models on your own [vLLM-Omni](https://github.com/vllm-project/vllm-omni) server.
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the first part of the shared Rust core, which replays Qwen interruptions against a simulated player. There is no runnable client yet. Device testing is pending.
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the first part of the shared Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player. There is no runnable client yet. Device testing is pending.
 
 ## One conversation across voice and text
 

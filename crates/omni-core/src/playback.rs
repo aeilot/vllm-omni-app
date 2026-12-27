@@ -54,6 +54,7 @@ struct Reply {
     audio_ended: bool,
     generated: bool,
     rendered: Option<Rendered>,
+    acked_ms: u64,
 }
 
 impl Reply {
@@ -114,6 +115,7 @@ impl Playback {
                     audio_ended: false,
                     generated: false,
                     rendered: None,
+                    acked_ms: 0,
                 });
                 self.replies.len() - 1
             }
@@ -236,10 +238,23 @@ impl Playback {
         });
     }
 
-    pub fn progress(&mut self, id: &PlaybackId, rendered: Rendered) {
-        if let Some(index) = self.position_of(id) {
-            self.replies[index].rendered = Some(rendered);
+    /// Records progress. Returns the position to acknowledge once at least
+    /// `ack_interval_ms` has played since the last one.
+    pub fn progress(
+        &mut self,
+        id: &PlaybackId,
+        rendered: Rendered,
+        ack_interval_ms: Option<u64>,
+    ) -> Option<u64> {
+        let index = self.position_of(id)?;
+        let reply = &mut self.replies[index];
+        reply.rendered = Some(rendered);
+        let played_ms = rendered.as_millis();
+        if played_ms < reply.acked_ms + ack_interval_ms? {
+            return None;
         }
+        reply.acked_ms = played_ms;
+        Some(played_ms)
     }
 
     /// Settles a queue's final report. Returns whether to acknowledge it, which

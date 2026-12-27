@@ -1,6 +1,6 @@
 use crate::audio::{Pcm, Rendered};
 use crate::playback::{ChunkId, NowPlaying, Playback, PlaybackId};
-use crate::profile::{Action, Profile};
+use crate::profile::{Action, Profile, TextUnavailable};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -9,6 +9,14 @@ pub enum Input {
     /// Microphone audio at the profile's input sample rate.
     Captured(Pcm),
     SetMuted(bool),
+    /// Typed input. It interrupts any pending reply first. Set `reply` to have
+    /// the model answer now, or clear it to add context for a later question.
+    Text {
+        text: String,
+        reply: bool,
+    },
+    /// The user asked to stop the current reply.
+    Interrupt,
     /// Answers [`Output::Decode`]. `pcm` is `None` if decoding failed.
     Decoded {
         id: ChunkId,
@@ -60,6 +68,8 @@ pub enum Output {
     ReplyInterrupted {
         response_id: String,
     },
+    /// The text was not sent, and nothing was interrupted.
+    TextRejected(TextUnavailable),
     Anomaly(Anomaly),
 }
 
@@ -91,6 +101,8 @@ pub struct Session {
     playback: Playback,
     ready: bool,
     muted: bool,
+    /// Samples uploaded since the last complete input unit.
+    partial_unit: usize,
 }
 
 impl Session {
@@ -100,6 +112,7 @@ impl Session {
             playback: Playback::default(),
             ready: false,
             muted: false,
+            partial_unit: 0,
         }
     }
 
@@ -107,6 +120,11 @@ impl Session {
     /// not affect it: the server needs to hear the user speak over a reply.
     pub fn microphone_upload_enabled(&self) -> bool {
         self.ready && !self.muted
+    }
+
+    /// Whether the text composer can be used, or why not.
+    pub fn text_input(&self) -> Result<(), TextUnavailable> {
+        self.profile.text_input().map(drop)
     }
 
     pub fn now_playing(&self) -> Option<NowPlaying> {
@@ -122,9 +140,22 @@ impl Session {
                 self.apply(action, &mut out);
             }
             Input::Captured(pcm) => self.capture(&pcm, &mut out),
-            Input::SetMuted(muted) => self.muted = muted,
+            Input::SetMuted(muted) => {
+                if muted {
+                    self.close_input_unit(&mut out);
+                }
+                self.muted = muted;
+            }
+            Input::Text { text, reply } => self.send_text(&text, reply, &mut out),
+            Input::Interrupt => self.interrupt_by_user(&mut out),
             Input::Decoded { id, pcm } => self.playback.decoded(&id, pcm, &mut out),
-            Input::PlaybackProgress { id, rendered } => self.playback.progress(&id, rendered),
+            Input::PlaybackProgress { id, rendered } => {
+                let interval = self.profile.ack_interval_ms();
+                if let Some(played_ms) = self.playback.progress(&id, rendered, interval) {
+                    let ack = self.profile.playback_ack(&id.response_id, played_ms);
+                    out.push(Output::Send(ack));
+                }
+            }
             Input::PlaybackEnded { id, rendered } => {
                 let acknowledge = self.playback.ended(&id, rendered, &mut out);
                 let played_ms = rendered.as_millis();
@@ -179,7 +210,48 @@ impl Session {
         response_id.or_else(|| self.playback.latest_open().map(str::to_owned))
     }
 
-    fn capture(&self, pcm: &Pcm, out: &mut Vec<Output>) {
+    fn interrupt_by_user(&mut self, out: &mut Vec<Output>) {
+        // Only the newest reply can still be active on the server.
+        let Some(newest) = self.playback.latest_open().map(str::to_owned) else {
+            return;
+        };
+        self.playback.interrupt_all(out);
+        out.push(Output::Send(self.profile.clear_output(&newest)));
+    }
+
+    fn send_text(&mut self, text: &str, reply: bool, out: &mut Vec<Output>) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let encode = match self.profile.text_input() {
+            Ok(encode) => encode,
+            Err(reason) => {
+                out.push(Output::TextRejected(reason));
+                return;
+            }
+        };
+        self.interrupt_by_user(out);
+        out.push(Output::Send(encode(text, reply)));
+    }
+
+    /// Completes a partial input unit with silence when the user mutes. The
+    /// server holds a partial unit back, so the last words would otherwise wait
+    /// and then run into whatever is said after unmuting.
+    fn close_input_unit(&mut self, out: &mut Vec<Output>) {
+        let Some(unit) = self.profile.input_unit_samples() else {
+            return;
+        };
+        if self.microphone_upload_enabled() && self.partial_unit > 0 {
+            let silence = Pcm {
+                samples: vec![0; unit - self.partial_unit],
+                sample_rate: self.profile.input_sample_rate(),
+            };
+            self.partial_unit = 0;
+            out.push(Output::Send(self.profile.append_audio(&silence)));
+        }
+    }
+
+    fn capture(&mut self, pcm: &Pcm, out: &mut Vec<Output>) {
         if !self.microphone_upload_enabled() || pcm.samples.is_empty() {
             return;
         }
@@ -190,6 +262,9 @@ impl Session {
                 actual: pcm.sample_rate,
             }));
             return;
+        }
+        if let Some(unit) = self.profile.input_unit_samples() {
+            self.partial_unit = (self.partial_unit + pcm.samples.len()) % unit;
         }
         out.push(Output::Send(self.profile.append_audio(pcm)));
     }
