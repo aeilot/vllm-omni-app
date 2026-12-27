@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. All tests below are planned. No app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Qwen replay cases run today. The MiniCPM, Swift and device tests are planned, and no app results are available yet.
 
 ## 1. Replay session events in Rust
 
@@ -14,6 +14,8 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 | Deliver old chunks, player callbacks or a cancellation during the next reply | The new queue and its playback progress remain unchanged. |
 | Deliver duplicate completion events | Each reply completes at most once. |
 | Append MiniCPM text between two parts of a microphone unit | The text can be processed while the partial audio remains buffered. Later audio completes the unit without losing samples. |
+
+All but the MiniCPM case are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs). Run them with `cargo test`. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
 
 Repeat the shared playback checks with [MiniCPM playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). Check the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
 
