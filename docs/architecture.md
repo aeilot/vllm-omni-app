@@ -1,6 +1,6 @@
-# Harness architecture
+# Client architecture
 
-The project is a harness for full-duplex models, and the Rust core is its center. The macOS and iOS apps are its first two hosts. The [RFC](https://github.com/vllm-project/vllm-omni/issues/13138) proposes one Rust session implementation shared by both. Each device opens its own session with the backend the user selected, either a hosted API or their own vLLM-Omni server. The RFC describes only vLLM-Omni. Hosted backends extend it and use the same session logic.
+The product is a native client for macOS and iOS. Beneath it, a harness written in Rust runs the conversation with a full-duplex model. The [RFC](https://github.com/vllm-project/vllm-omni/issues/13138) proposes one Rust session implementation shared by both. Each device opens its own session with the backend the user selected, either a hosted API or their own vLLM-Omni server. The RFC describes only vLLM-Omni. Hosted backends extend it and use the same session logic.
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,7 @@ flowchart LR
         UI[SwiftUI conversation view]
         Audio[Native capture and playback]
     end
-    subgraph Rust["Rust core of the harness"]
+    subgraph Rust["Harness (Rust core)"]
         Session[Session and playback state]
         Adapter[Profile adapter]
         Session <--> Adapter
