@@ -2,7 +2,7 @@
 
 A proposed macOS and iOS client for talking to open-source Omni models on your own [vLLM-Omni](https://github.com/vllm-project/vllm-omni) server.
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the first part of the shared Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player. There is no runnable client yet. Device testing is pending.
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the shared Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server. There is no runnable client yet. Device testing is pending.
 
 ## One conversation across voice and text
 
@@ -28,7 +28,7 @@ The MVP uses the existing vLLM-Omni API. Camera input and opt-in, read-only scre
 
 ## Contributing
 
-The Rust core lives in [`crates/omni-core`](crates/omni-core). Its tests need neither a model nor Apple hardware.
+The Rust core has two crates. [`omni-core`](crates/omni-core) makes every session and playback decision without any I/O. [`omni-client`](crates/omni-client) adds the socket, TLS and timeouts. Their tests need neither a model nor Apple hardware.
 
 ```sh
 cargo test

@@ -4,6 +4,10 @@ A profile adapter maps server events to session actions and describes which inpu
 
 These notes follow the [RFC discussion](https://github.com/vllm-project/vllm-omni/issues/13138#issuecomment-8111811508) and upstream revision `99214dfc`. Verify capabilities against the selected deployment before enabling text input. If the path is unknown, explain the limitation and keep voice available.
 
+## Opening a session
+
+Every profile connects with `duplex=1` and `autostart=0`, then sends `session.update`. Without `autostart=0` the server opens a default session that races the update and can drop parts of it. Input starts once `session.updated` arrives. The client sends `session.heartbeat` every 30 seconds so that a muted conversation does not expire.
+
 ## MiniCPM-o 4.5 · `minicpm-native`
 
 The model controls listening and speaking. For a typed correction during a voice conversation, check that the negotiated input modes include `append_text` and that `extra_body.auto_response` is enabled.

@@ -1,25 +1,35 @@
-use super::{Action, Profile, wire};
+use super::{Action, Profile, SessionConfig, wire};
 use crate::Pcm;
 use serde_json::{Value, json};
 
 const INPUT_RATE: u32 = 24_000;
+const DEFAULT_MODEL: &str = "Qwen/Qwen3-Omni-30B-A3B-Instruct";
 
 /// Qwen3-Omni with server-side voice activity detection (`qwen3-turn --vad`).
-#[derive(Debug)]
 pub struct Qwen3Vad {
+    config: SessionConfig,
     /// Follows the turn detection the server accepted, not what was requested.
     interrupt_on_speech: bool,
 }
 
 impl Default for Qwen3Vad {
     fn default() -> Self {
-        Self {
-            interrupt_on_speech: true,
-        }
+        Self::new(SessionConfig::default())
     }
 }
 
 impl Qwen3Vad {
+    pub fn new(config: SessionConfig) -> Self {
+        Self {
+            config,
+            interrupt_on_speech: true,
+        }
+    }
+
+    fn model(&self) -> &str {
+        self.config.model.as_deref().unwrap_or(DEFAULT_MODEL)
+    }
+
     fn accept_turn_detection(&mut self, event: &Value) {
         let session = &event["session"];
         // An absent field leaves the setting alone. An explicit null disables it.
@@ -39,6 +49,29 @@ impl Qwen3Vad {
 }
 
 impl Profile for Qwen3Vad {
+    fn query(&self) -> Vec<(&str, &str)> {
+        wire::duplex_query(self.model())
+    }
+
+    fn open_session(&self) -> Value {
+        let session = json!({
+            "model": self.model(),
+            "audio": {"input": {
+                "format": {"type": "audio/pcm", "rate": INPUT_RATE},
+                "turn_detection": {
+                    "type": "server_vad",
+                    "threshold": 0.5,
+                    "prefix_padding_ms": 300,
+                    "silence_duration_ms": 500,
+                    "create_response": true,
+                    "interrupt_response": true,
+                },
+            }},
+            "overlap_policy": "barge_in_on_speech",
+        });
+        wire::open_session(session, &self.config)
+    }
+
     fn input_sample_rate(&self) -> u32 {
         INPUT_RATE
     }
@@ -58,7 +91,7 @@ impl Profile for Qwen3Vad {
             "input_audio_buffer.speech_started" if self.interrupt_on_speech => {
                 Action::Interrupt { response_id: None }
             }
-            _ => wire::reply_action(event),
+            _ => wire::common_action(event),
         }
     }
 

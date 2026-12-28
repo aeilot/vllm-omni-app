@@ -1,27 +1,33 @@
-use super::{Action, Profile, TextEncoder, TextUnavailable, wire};
+use super::{Action, Profile, SessionConfig, TextEncoder, TextUnavailable, wire};
 use crate::Pcm;
 use serde_json::{Value, json};
 
 const INPUT_RATE: u32 = 16_000;
+const DEFAULT_MODEL: &str = "openbmb/MiniCPM-o-4_5";
 
 /// MiniCPM-o 4.5 in native duplex mode (`minicpm-native`).
 ///
 /// The model decides when to listen or speak and sends no speech onset, so the
 /// user stops a reply through [`crate::Input::Interrupt`] or by typing.
-#[derive(Debug)]
 pub struct MiniCpmNative {
+    config: SessionConfig,
     text_input: Result<(), TextUnavailable>,
 }
 
 impl Default for MiniCpmNative {
     fn default() -> Self {
-        Self {
-            text_input: Err(TextUnavailable::NotReady),
-        }
+        Self::new(SessionConfig::default())
     }
 }
 
 impl MiniCpmNative {
+    pub fn new(config: SessionConfig) -> Self {
+        Self {
+            config,
+            text_input: Err(TextUnavailable::NotReady),
+        }
+    }
+
     fn negotiate(&mut self, event: &Value) {
         let session = &event["session"];
         let accepts_text = session["capabilities"]["input_modes"]
@@ -38,6 +44,19 @@ impl MiniCpmNative {
 }
 
 impl Profile for MiniCpmNative {
+    fn query(&self) -> Vec<(&str, &str)> {
+        wire::duplex_query(self.config.model.as_deref().unwrap_or(DEFAULT_MODEL))
+    }
+
+    fn open_session(&self) -> Value {
+        let session = json!({
+            "modalities": ["audio", "text"],
+            "voice": "default",
+            "extra_body": {"auto_response": true},
+        });
+        wire::open_session(session, &self.config)
+    }
+
     fn input_sample_rate(&self) -> u32 {
         INPUT_RATE
     }
@@ -63,7 +82,7 @@ impl Profile for MiniCpmNative {
             "response.speak" => Action::ReplyStarted {
                 response_id: wire::response_id(event),
             },
-            _ => match wire::reply_action(event) {
+            _ => match wire::common_action(event) {
                 // Clears only answer our own, which already stopped playback.
                 // Without an ID this one may arrive during the next reply.
                 Action::Interrupt { response_id: None } => Action::Ignore,

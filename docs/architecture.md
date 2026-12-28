@@ -39,6 +39,6 @@ The [replay tests](testing.md) exercise these transitions even when generation h
 
 ## Endpoint and privacy
 
-Show the selected endpoint before capture begins. Use secure WebSockets (`wss://`) for remote connections and display a microphone indicator while capture is active. Muting must stop microphone uploads. Remote API-key support depends on [upstream authentication work](https://github.com/vllm-project/vllm-omni/issues/13133).
+Show the selected endpoint before capture begins. Use secure WebSockets (`wss://`) for remote connections. The client refuses an unencrypted address unless it points to the same device, and it trusts the certificates the operating system trusts. Display a microphone indicator while capture is active. Muting must stop microphone uploads. Remote API-key support depends on [upstream authentication work](https://github.com/vllm-project/vllm-omni/issues/13133).
 
 Export only the timing and pseudonymous identifiers needed to diagnose a run, alongside sanitized test metadata. Keep credentials, conversation content and media out of traces.

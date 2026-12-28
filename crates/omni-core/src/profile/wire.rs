@@ -1,14 +1,26 @@
 //! Wire encoding shared by the profiles.
 
-use super::{Action, AudioPayload};
+use super::{Action, AudioPayload, ServerError, SessionConfig};
 use crate::Pcm;
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde_json::{Value, json};
 
 const DEFAULT_OUTPUT_RATE: u32 = 24_000;
 
-/// Maps the reply lifecycle events that mean the same thing in every profile.
-pub(super) fn reply_action(event: &Value) -> Action {
+/// Errors that leave the session unusable, as classified by the Web UI.
+const FATAL_ERRORS: [&str; 8] = [
+    "unknown_session",
+    "session_closed",
+    "resource_exhausted",
+    "unsupported",
+    "unsupported_turn_detection",
+    "server_vad_unavailable",
+    "runtime_append_task_failed",
+    "internal_error",
+];
+
+/// Maps the events that mean the same thing in every profile.
+pub(super) fn common_action(event: &Value) -> Action {
     let response_id = response_id(event);
     match event["type"].as_str().unwrap_or_default() {
         "response.created" => Action::ReplyStarted { response_id },
@@ -24,8 +36,50 @@ pub(super) fn reply_action(event: &Value) -> Action {
             Action::Interrupt { response_id }
         }
         "response.done" => Action::ReplyGenerated { response_id },
+        "error" => Action::Error(server_error(event)),
+        "session.closed" | "session.expired" => Action::Closed {
+            reason: event["reason"].as_str().map(str::to_owned),
+        },
         _ => Action::Ignore,
     }
+}
+
+/// Errors during the handshake are flat. Later ones nest under `error`.
+fn server_error(event: &Value) -> ServerError {
+    let error = &event["error"];
+    let code = event["code"].as_str().or_else(|| error["code"].as_str());
+    let message = error
+        .as_str()
+        .or_else(|| error["message"].as_str())
+        .or_else(|| event["message"].as_str())
+        .or(code)
+        .unwrap_or("Server error");
+    ServerError {
+        code: code.map(str::to_owned),
+        message: message.to_owned(),
+        fatal: code.is_some_and(|code| FATAL_ERRORS.contains(&code)),
+    }
+}
+
+/// Every session starts explicitly. The server would otherwise open one with
+/// default settings that races our `session.update` and can drop parts of it.
+pub(super) fn duplex_query(model: &str) -> Vec<(&str, &str)> {
+    vec![("duplex", "1"), ("model", model), ("autostart", "0")]
+}
+
+pub(super) fn open_session(mut session: Value, config: &SessionConfig) -> Value {
+    if let Some(instructions) = &config.instructions {
+        session["instructions"] = json!(instructions);
+    }
+    json!({"type": "session.update", "session": session})
+}
+
+pub(super) fn close_session() -> Value {
+    json!({"type": "session.close"})
+}
+
+pub(super) fn heartbeat() -> Value {
+    json!({"type": "session.heartbeat"})
 }
 
 pub(super) fn response_id(event: &Value) -> Option<String> {

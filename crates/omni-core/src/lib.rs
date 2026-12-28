@@ -6,10 +6,12 @@
 //! device, so every timing case can be replayed deterministically.
 
 mod audio;
+mod endpoint;
 mod playback;
 pub mod profile;
 mod session;
 
 pub use audio::{Pcm, Rendered};
+pub use endpoint::{Endpoint, EndpointError};
 pub use playback::{ChunkId, NowPlaying, PlaybackId};
-pub use session::{Anomaly, Input, Output, Session};
+pub use session::{Anomaly, Disconnect, End, Input, Output, Phase, Session};

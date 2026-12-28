@@ -1,11 +1,21 @@
+use crate::Endpoint;
 use crate::audio::{Pcm, Rendered};
 use crate::playback::{ChunkId, NowPlaying, Playback, PlaybackId};
-use crate::profile::{Action, Profile, TextUnavailable};
+use crate::profile::{Action, Profile, ServerError, TextUnavailable};
 use serde_json::Value;
+use url::Url;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
+    /// The socket opened.
+    Connected,
     ServerEvent(Value),
+    /// The socket failed or timed out. Nothing more can be sent.
+    Disconnected(Disconnect),
+    /// Time to keep the session alive.
+    Heartbeat,
+    /// The user ended the conversation.
+    Close,
     /// Microphone audio at the profile's input sample rate.
     Captured(Pcm),
     SetMuted(bool),
@@ -37,6 +47,12 @@ pub enum Input {
 /// Work for the host, to be carried out in the order returned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
+    /// The server accepted the session. Input is possible from here on.
+    Ready,
+    /// The session is over and the socket can be closed. Always the last output.
+    Ended(End),
+    /// The server refused one operation. The conversation continues.
+    ServerError(ServerError),
     /// Write this event to the socket.
     Send(Value),
     /// Decode a chunk and answer with [`Input::Decoded`].
@@ -73,6 +89,45 @@ pub enum Output {
     Anomaly(Anomaly),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Until the server accepts the session.
+    Connecting,
+    Ready,
+    /// Waiting for the server to confirm that the user closed the session.
+    Closing,
+    Ended,
+}
+
+/// Why a session ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum End {
+    ClosedByUser,
+    ClosedByServer {
+        reason: Option<String>,
+    },
+    /// The server refused the session or could not continue it.
+    Failed(ServerError),
+    Disconnected(Disconnect),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Disconnect {
+    /// No connection could be made.
+    Unreachable {
+        detail: String,
+    },
+    /// The server did not accept the session in time.
+    HandshakeTimedOut,
+    Lost {
+        detail: String,
+    },
+    /// The connection is too slow to carry what is being sent.
+    Backlogged,
+    /// The server sent something that is not a JSON event.
+    InvalidEvent,
+}
+
 /// Something worth recording in a trace. None of these carry content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Anomaly {
@@ -99,7 +154,7 @@ pub enum Anomaly {
 pub struct Session {
     profile: Box<dyn Profile + Send>,
     playback: Playback,
-    ready: bool,
+    phase: Phase,
     muted: bool,
     /// Samples uploaded since the last complete input unit.
     partial_unit: usize,
@@ -110,16 +165,25 @@ impl Session {
         Self {
             profile: Box::new(profile),
             playback: Playback::default(),
-            ready: false,
+            phase: Phase::Connecting,
             muted: false,
             partial_unit: 0,
         }
     }
 
+    /// Where to connect for this session's profile.
+    pub fn url(&self, endpoint: &Endpoint) -> Url {
+        endpoint.with_query(&self.profile.query())
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
     /// Whether captured audio is being uploaded. Interruptions and replies do
     /// not affect it: the server needs to hear the user speak over a reply.
     pub fn microphone_upload_enabled(&self) -> bool {
-        self.ready && !self.muted
+        self.phase == Phase::Ready && !self.muted
     }
 
     /// Whether the text composer can be used, or why not.
@@ -134,11 +198,22 @@ impl Session {
     #[must_use = "the host must carry out every output"]
     pub fn handle(&mut self, input: Input) -> Vec<Output> {
         let mut out = Vec::new();
+        if self.phase == Phase::Ended {
+            return out;
+        }
         match input {
+            Input::Connected => out.push(Output::Send(self.profile.open_session())),
             Input::ServerEvent(event) => {
                 let action = self.profile.map_event(&event);
                 self.apply(action, &mut out);
             }
+            Input::Disconnected(cause) => self.end(End::Disconnected(cause), &mut out),
+            Input::Heartbeat => {
+                if self.phase == Phase::Ready {
+                    out.push(Output::Send(self.profile.heartbeat()));
+                }
+            }
+            Input::Close => self.close(&mut out),
             Input::Captured(pcm) => self.capture(&pcm, &mut out),
             Input::SetMuted(muted) => {
                 if muted {
@@ -159,7 +234,7 @@ impl Session {
             Input::PlaybackEnded { id, rendered } => {
                 let acknowledge = self.playback.ended(&id, rendered, &mut out);
                 let played_ms = rendered.as_millis();
-                if acknowledge && played_ms > 0 {
+                if acknowledge && played_ms > 0 && self.phase == Phase::Ready {
                     let ack = self.profile.playback_ack(&id.response_id, played_ms);
                     out.push(Output::Send(ack));
                 }
@@ -169,8 +244,22 @@ impl Session {
     }
 
     fn apply(&mut self, action: Action, out: &mut Vec<Output>) {
+        if self.phase == Phase::Closing && !matches!(action, Action::Closed { .. }) {
+            return; // The user has left. Only the confirmation matters now.
+        }
         match action {
-            Action::Ready => self.ready = true,
+            Action::Ready => {
+                if self.phase == Phase::Connecting {
+                    self.phase = Phase::Ready;
+                    out.push(Output::Ready);
+                }
+            }
+            // Before the session opens, no error leaves anything to continue.
+            Action::Error(error) if error.fatal || self.phase == Phase::Connecting => {
+                self.end(End::Failed(error), out);
+            }
+            Action::Error(error) => out.push(Output::ServerError(error)),
+            Action::Closed { reason } => self.end(End::ClosedByServer { reason }, out),
             Action::ReplyStarted { response_id } => {
                 if let Some(id) = response_id {
                     self.playback.open(&id);
@@ -206,6 +295,29 @@ impl Session {
         }
     }
 
+    fn close(&mut self, out: &mut Vec<Output>) {
+        match self.phase {
+            Phase::Ready => {
+                self.playback.interrupt_all(out);
+                self.phase = Phase::Closing;
+                out.push(Output::Send(self.profile.close_session()));
+            }
+            Phase::Connecting => self.end(End::ClosedByUser, out),
+            Phase::Closing | Phase::Ended => {}
+        }
+    }
+
+    fn end(&mut self, end: End, out: &mut Vec<Output>) {
+        self.playback.interrupt_all(out);
+        // However the socket goes away after the user closes, they asked for it.
+        let end = match self.phase {
+            Phase::Closing => End::ClosedByUser,
+            _ => end,
+        };
+        self.phase = Phase::Ended;
+        out.push(Output::Ended(end));
+    }
+
     fn resolve(&self, response_id: Option<String>) -> Option<String> {
         response_id.or_else(|| self.playback.latest_open().map(str::to_owned))
     }
@@ -224,6 +336,10 @@ impl Session {
             return;
         }
         let encode = match self.profile.text_input() {
+            Ok(_) if self.phase != Phase::Ready => {
+                out.push(Output::TextRejected(TextUnavailable::NotReady));
+                return;
+            }
             Ok(encode) => encode,
             Err(reason) => {
                 out.push(Output::TextRejected(reason));

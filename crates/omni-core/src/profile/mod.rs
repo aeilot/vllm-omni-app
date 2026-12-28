@@ -35,7 +35,28 @@ pub enum Action {
     Interrupt {
         response_id: Option<String>,
     },
+    /// The server reported a problem.
+    Error(ServerError),
+    /// The server ended the session.
+    Closed {
+        reason: Option<String>,
+    },
     Ignore,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerError {
+    pub code: Option<String>,
+    pub message: String,
+    /// Whether the session is unusable. Other errors cost one operation.
+    pub fatal: bool,
+}
+
+/// What the user chose for a session. Fields left out use the profile's default.
+#[derive(Clone, Default)]
+pub struct SessionConfig {
+    pub model: Option<String>,
+    pub instructions: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +72,12 @@ pub enum AudioPayload {
 }
 
 pub trait Profile {
+    /// Query parameters for the realtime endpoint.
+    fn query(&self) -> Vec<(&str, &str)>;
+
+    /// The first event on a new connection, which opens the session.
+    fn open_session(&self) -> Value;
+
     /// Sample rate of the microphone audio this profile uploads.
     fn input_sample_rate(&self) -> u32;
     fn map_event(&mut self, event: &Value) -> Action;
@@ -75,6 +102,15 @@ pub trait Profile {
     /// `response.cancel`, this stays valid after generation finishes.
     fn clear_output(&self, response_id: &str) -> Value {
         wire::clear_output(response_id)
+    }
+
+    fn close_session(&self) -> Value {
+        wire::close_session()
+    }
+
+    /// Keeps an idle session from expiring.
+    fn heartbeat(&self) -> Value {
+        wire::heartbeat()
     }
 
     /// Returns the encoder for typed input, or why it cannot be offered.

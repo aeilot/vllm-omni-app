@@ -19,6 +19,10 @@ These cases are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qw
 
 The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
 
+### Connection tests
+
+[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. No live vLLM-Omni server has been tested yet.
+
 ## 2. Exercise the Swift bindings
 
 Replay an interruption through the Swift bindings with a simulated native player. Check that the player receives the stop command for the correct response and playback generation. Return a partial frame count and inspect the outgoing acknowledgement. Discarded frames must contribute zero playback time. Mute during capture and verify that no further microphone data leaves the client.

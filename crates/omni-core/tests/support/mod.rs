@@ -3,8 +3,9 @@
 #![allow(dead_code)] // Each test file uses a different part of this module.
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use omni_core::profile::ServerError;
 use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad, TextUnavailable};
-use omni_core::{Anomaly, ChunkId, Input, Output, Pcm, PlaybackId, Rendered, Session};
+use omni_core::{Anomaly, ChunkId, End, Input, Output, Pcm, PlaybackId, Rendered, Session};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
@@ -135,6 +136,9 @@ pub struct Replay {
     pub interrupted: Vec<String>,
     pub anomalies: Vec<Anomaly>,
     pub rejected: Vec<TextUnavailable>,
+    pub ready: usize,
+    pub errors: Vec<ServerError>,
+    pub ended: Vec<End>,
     /// Keeps player reports from reaching the session until released.
     pub hold_reports: bool,
     player: Player,
@@ -151,6 +155,9 @@ impl Replay {
             interrupted: Vec::new(),
             anomalies: Vec::new(),
             rejected: Vec::new(),
+            ready: 0,
+            errors: Vec::new(),
+            ended: Vec::new(),
             hold_reports: false,
             player: Player::default(),
         }
@@ -191,7 +198,11 @@ impl Replay {
     pub fn input(&mut self, input: Input) {
         let outputs = self.session.handle(input);
         for output in outputs {
+            assert!(self.ended.is_empty(), "output after the session ended");
             match output {
+                Output::Ready => self.ready += 1,
+                Output::Ended(end) => self.ended.push(end),
+                Output::ServerError(error) => self.errors.push(error),
                 Output::Send(event) => self.sent.push(event),
                 Output::Decode { id, .. } => self.decodes.push(id),
                 Output::Play { id, pcm } => self.player.play(id, pcm),

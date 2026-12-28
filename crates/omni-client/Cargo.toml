@@ -1,0 +1,22 @@
+[package]
+name = "omni-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "WebSocket transport for the vLLM-Omni realtime client"
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+omni-core = { path = "../omni-core" }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+url = "2"
+
+[dev-dependencies]
+base64 = "0.23"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+tokio = { version = "1", features = ["io-util", "rt"] }
