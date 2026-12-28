@@ -1,10 +1,16 @@
 # vLLM-Omni App
 
-A proposed macOS and iOS client for full-duplex voice models. Bring a hosted API key or your own [vLLM-Omni](https://github.com/vllm-project/vllm-omni) server, and switch between them without changing apps.
+A harness for full-duplex voice models, with native macOS and iOS apps planned on top. Bring a hosted API key or your own [vLLM-Omni](https://github.com/vllm-project/vllm-omni) server, and switch between them without changing apps.
 
-Underneath is a harness for realtime models. It turns a model endpoint into a conversation by handling sessions, interruptions, playback and typed input the same way for every backend.
+A realtime model endpoint only streams events. The harness turns those events into a conversation. It decides when to stop a reply, which audio is stale, what the user actually heard and how typed text joins a spoken session.
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the shared Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server. Hosted backends are planned and none is implemented yet. There is no runnable client yet. Device testing is pending.
+| Layer | Role |
+| --- | --- |
+| Backends | Hosted APIs or a self-hosted server that run the model |
+| Rust core | The core of the harness, with session, interruption, playback and replay logic plus a profile for each backend |
+| Apps | Native interfaces that own the microphone, speaker and screen |
+
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server. Hosted backends are planned and none is implemented yet. There is no runnable client yet. Device testing is pending.
 
 ## One conversation across voice and text
 

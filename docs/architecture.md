@@ -1,6 +1,6 @@
-# Client architecture
+# Harness architecture
 
-The [RFC](https://github.com/vllm-project/vllm-omni/issues/13138) proposes one Rust session implementation shared by two native Apple clients. Each device opens its own session with the backend the user selected, either a hosted API or their own vLLM-Omni server. The RFC describes only vLLM-Omni. Hosted backends extend it and use the same session logic.
+The project is a harness for full-duplex models, and the Rust core is its center. The macOS and iOS apps are its first two hosts. The [RFC](https://github.com/vllm-project/vllm-omni/issues/13138) proposes one Rust session implementation shared by both. Each device opens its own session with the backend the user selected, either a hosted API or their own vLLM-Omni server. The RFC describes only vLLM-Omni. Hosted backends extend it and use the same session logic.
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,7 @@ flowchart LR
         UI[SwiftUI conversation view]
         Audio[Native capture and playback]
     end
-    subgraph Rust["Shared Rust core"]
+    subgraph Rust["Rust core of the harness"]
         Session[Session and playback state]
         Adapter[Profile adapter]
         Session <--> Adapter
@@ -26,6 +26,14 @@ SwiftUI presents the transcript, microphone controls and text composer together.
 The native audio layer owns microphone permissions, routing, capture and playback. The proposed Swift bindings use UniFFI. Audio transfers across the Swift–Rust boundary should be batched outside the realtime audio callback.
 
 Rust owns the WebSocket, response tracking, interruption decisions and event replay. Keeping these together lets contributors reproduce timing bugs on Linux and reuse fixes across clients. The cost is an extra toolchain and debugging across the language boundary. Any future platform would still need bindings, a UI and native media integration.
+
+## What belongs in the core
+
+The core holds every decision that should be the same in all apps and for all backends. It does no I/O of its own in `omni-core`, so each decision can be replayed. A host supplies audio devices, a screen and a place to keep keys, then carries out the core's commands.
+
+Something belongs in the core if two apps would otherwise have to implement it twice and could disagree. It belongs in a profile if only one backend needs it, and in the app if it depends on the platform.
+
+Tool calls would extend the core in the same way, with the core tracking each call and the app or an agent running it. They are outside the MVP.
 
 ## One harness, several protocols
 
