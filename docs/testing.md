@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The Swift and device tests are planned, and no app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The live API, Swift and device tests are planned, and no app results are available yet.
 
 ## 1. Replay session events in Rust
 
@@ -21,7 +21,15 @@ The MiniCPM suite also ports the [Web UI playback events](https://github.com/vll
 
 ### Connection tests
 
-[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. No live vLLM-Omni server has been tested yet.
+[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. No live server or hosted API has been tested yet.
+
+### Live API checks
+
+Before any Apple client exists, a command-line tool can run the [device conversation](#3-run-the-same-conversation-on-each-device) against a real model. It plays recorded or synthesized speech at real-time pace, simulates the player and records a redacted trace. Start with Fish Audio Realtime1-Mini.
+
+Keep these checks out of `cargo test`. They need a personal API key and cost money. Read the key from the environment, limit the length of each session, and never use a real person's recording without permission. Record the provider, model name and date, since a hosted model can change without notice.
+
+Results from a hosted API say nothing about vLLM-Omni. The stop behavior and playback reports described for MiniCPM-o still need a self-hosted server.
 
 ## 2. Exercise the Swift bindings
 
@@ -36,8 +44,13 @@ Start a fresh session for each row. Confirm that one spoken request and reply wo
 3. Type “Change my destination to Osaka.”
 4. Ask aloud “Where am I going, and how am I getting there?”
 
-| Device | Profile | Playback | Session | Recall | Redacted trace |
+Hosted runs come first. The self-hosted rows match the RFC.
+
+| Device | Backend | Playback | Session | Recall | Redacted trace |
 | --- | --- | --- | --- | --- | --- |
+| Command line | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
+| Mac | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
+| iPhone | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |
 | iPhone | `minicpm-native` | Not run | Not run | Not run | Pending |
@@ -53,6 +66,6 @@ Mark unavailable operations **unsupported** and explain which step was blocked. 
 
 ## 4. Report timing and evidence
 
-Record the device model, OS version, server revision, profile settings and playback buffer size for each run. Attach one redacted trace per row with event times and pseudonymous identifiers. Exclude credentials, message contents and media.
+Record the device model, OS version, server revision or hosted model name, profile settings and playback buffer size for each run. Attach one redacted trace per row with event times and pseudonymous identifiers. Exclude credentials, message contents and media.
 
 Measure interruption latency from receipt of the interruption signal to the last rendered sample of the old reply. If only the queue-clear time is observable, label it separately and leave rendered latency unverified. Count playback underruns as well. Smaller buffers may shorten audible interruptions while causing more underruns. Where possible, compare both measures with the Web UI on the same device and server revision.
