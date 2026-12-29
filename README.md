@@ -10,7 +10,7 @@ The client is built on a harness written in Rust. A realtime model endpoint only
 | Harness | The Rust core underneath, with session, interruption, playback and replay logic plus a profile for each backend |
 | Backend | A self-hosted server or hosted API that runs the model |
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server. Hosted backends are planned and none is implemented yet. There is no runnable client yet. Device testing is pending.
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Fish, Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server, never a real model. Fish Audio is the first hosted backend in the core. There is no runnable client yet. Device testing is pending.
 
 ## One conversation across voice and text
 
@@ -20,13 +20,14 @@ The first prototype will test that conversation on a Mac and an iPhone, independ
 
 ## Backends
 
-Hosted APIs come first, because they let us test real conversations without a large GPU. Self-hosted vLLM-Omni remains a goal, and its two profiles are already in the core.
+Hosted APIs come first, because they let us test real conversations without a large GPU. Self-hosted vLLM-Omni remains a goal, and two of its profiles are already in the core.
 
 | Backend | Runs on | Status |
 | --- | --- | --- |
-| Fish Audio Realtime1-Mini | Hosted API | Next |
+| Fish Audio Realtime1-Mini | Hosted API | Replay tested |
 | Qwen-Omni Realtime | Hosted API | Planned |
 | MiniCPM-o 5.5 | Hosted API | Waiting for a confirmed protocol |
+| MiniCPM-o 5.5 | Your vLLM-Omni server | No typed text yet, so no profile here |
 | MiniCPM-o 4.5 (`minicpm-native`) | Your vLLM-Omni server | Replay tested |
 | Qwen3-Omni (`qwen3-turn --vad`) | Your vLLM-Omni server | Replay tested |
 
@@ -43,7 +44,7 @@ The MVP uses each backend's existing API. Camera input and opt-in, read-only scr
 
 ## Contributing
 
-The Rust core has two crates. [`omni-core`](crates/omni-core) makes every session and playback decision without any I/O. [`omni-client`](crates/omni-client) adds the socket, TLS and timeouts. Their tests need neither a model nor Apple hardware.
+The Rust code has three crates. [`omni-core`](crates/omni-core) makes every session and playback decision without any I/O. [`omni-client`](crates/omni-client) adds the socket, TLS and timeouts. [`omni-live`](crates/omni-live) is a command-line tool that holds the test conversation with a [real model](docs/testing.md#live-api-checks). The tests need neither a model nor Apple hardware.
 
 ```sh
 cargo test

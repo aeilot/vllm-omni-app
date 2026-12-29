@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The live API, Swift and device tests are planned, and no app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks is ready but has not been run against a real model. The Swift and device tests are planned, and no app results are available yet.
 
 ## 1. Replay session events in Rust
 
@@ -13,19 +13,42 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 | Cancel while a decode is pending, start the next reply, then release the decode | The next reply starts without waiting. The late decode adds no frames. |
 | Deliver old chunks, player callbacks or a cancellation during the next reply | The new queue and its playback progress remain unchanged. |
 | Deliver duplicate completion events | Each reply completes at most once. |
+| Stop a Fish reply before and after the server finishes it | Playback stops both times. `response.cancel` is sent only the first time, since it could otherwise stop the next reply. |
 | Append MiniCPM text between two parts of a microphone unit | The text can be processed while the partial audio remains buffered. Later audio completes the unit without losing samples. |
 
-These cases are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs) and [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
+These cases are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs), [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs) and [`fish.rs`](../crates/omni-core/tests/fish.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. The Fish cases follow the event order in its documentation. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
 
 The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
 
 ### Connection tests
 
-[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. No live server or hosted API has been tested yet.
+[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. Unit tests in `omni-client` check that an API key reaches the server only in its header and is never sent unencrypted. No live server or hosted API has been tested yet.
 
 ### Live API checks
 
-Before any Apple client exists, a command-line tool can run the [device conversation](#3-run-the-same-conversation-on-each-device) against a real model. It plays recorded or synthesized speech at real-time pace, simulates the player and records a redacted trace. Start with Fish Audio Realtime1-Mini.
+Before any Apple client exists, [`omni-live`](../crates/omni-live) runs the [device conversation](#3-run-the-same-conversation-on-each-device) against Fish Audio Realtime1-Mini. It plays recorded or synthesized speech at real-time pace, simulates the player and saves a redacted trace.
+
+On a Mac, synthesize the speech once. The `live` folder is ignored by Git.
+
+```sh
+mkdir -p live
+say -v Samantha --data-format=LEI16@24000 -o live/story.wav "I'm taking the train to Kyoto. Tell me a long story about the city."
+say -v Samantha --data-format=LEI16@24000 -o live/stop.wav "Stop."
+say -v Samantha --data-format=LEI16@24000 -o live/question.wav "Where am I going, and how am I getting there?"
+```
+
+Put a Fish Audio key with the `realtime:write` scope in `FISH_API_KEY`, then start the call. In zsh, `read -rs` keeps the key out of the shell history.
+
+```sh
+read -rs FISH_API_KEY && export FISH_API_KEY
+cargo run -p omni-live -- live --trace live/fish-1.json
+```
+
+A run should take one to two minutes and cost a few cents. It hangs up after 180 seconds unless `--max-seconds` says otherwise. The words of the model appear in the terminal only.
+
+The tool judges the three checks below, then tries two things the documentation leaves open. It asks a typed question in the middle of the call, and it mutes right after a spoken question. It cannot tell a new answer from a continued story, so it reports playback as unverified if the model talks for five seconds or more after “Stop.” The simulated player goes silent at once, so its timing shows how fast the server reacts and not how a device would sound.
+
+Its own tests hold the conversation with a scripted model in simulated time.
 
 Keep these checks out of `cargo test`. They need a personal API key and cost money. Read the key from the environment, limit the length of each session, and never use a real person's recording without permission. Record the provider, model name and date, since a hosted model can change without notice.
 

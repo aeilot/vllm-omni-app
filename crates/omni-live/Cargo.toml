@@ -1,0 +1,18 @@
+[package]
+name = "omni-live"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Runs the test conversation against a real model"
+
+[dependencies]
+hound = "3"
+omni-client = { path = "../omni-client" }
+omni-core = { path = "../omni-core" }
+serde_json = "1"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+base64 = "0.23"
+tokio = { version = "1", features = ["test-util"] }
