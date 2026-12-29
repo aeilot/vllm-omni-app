@@ -96,10 +96,7 @@ impl Profile for Qwen3Vad {
     }
 
     fn append_audio(&self, pcm: &Pcm) -> Value {
-        json!({
-            "type": "input_audio_buffer.append",
-            "audio": wire::encode_audio(pcm),
-        })
+        wire::append_audio(pcm)
     }
 }
 

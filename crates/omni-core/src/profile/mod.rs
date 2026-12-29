@@ -1,10 +1,12 @@
 //! Model profiles translate between wire events and session actions. Nothing
 //! outside this module needs to know a wire event name.
 
+mod fish;
 mod minicpm;
 mod qwen3;
 mod wire;
 
+pub use fish::FishRealtime;
 pub use minicpm::MiniCpmNative;
 pub use qwen3::Qwen3Vad;
 
@@ -23,6 +25,11 @@ pub enum Action {
         response_id: Option<String>,
         audio: AudioPayload,
     },
+    /// Words the reply is about to speak. They can run ahead of its audio.
+    ReplyText {
+        response_id: Option<String>,
+        text: String,
+    },
     /// No more audio will follow for this reply.
     ReplyAudioEnded {
         response_id: Option<String>,
@@ -35,6 +42,8 @@ pub enum Action {
     Interrupt {
         response_id: Option<String>,
     },
+    /// The server added typed text to the conversation.
+    TextAccepted,
     /// The server reported a problem.
     Error(ServerError),
     /// The server ended the session.
@@ -71,6 +80,7 @@ pub enum AudioPayload {
     Malformed,
 }
 
+/// The defaults follow vLLM-Omni. Hosted backends override what they lack.
 pub trait Profile {
     /// Query parameters for the realtime endpoint.
     fn query(&self) -> Vec<(&str, &str)>;
@@ -94,23 +104,28 @@ pub trait Profile {
         None
     }
 
-    fn playback_ack(&self, response_id: &str, played_ms: u64) -> Value {
-        wire::playback_ack(response_id, played_ms)
+    /// Tells the server what the user heard. `None` if it keeps track itself.
+    fn playback_ack(&self, response_id: &str, played_ms: u64) -> Option<Value> {
+        Some(wire::playback_ack(response_id, played_ms))
     }
 
-    /// Asks the server to end a reply and drop its queued audio. Unlike
-    /// `response.cancel`, this stays valid after generation finishes.
-    fn clear_output(&self, response_id: &str) -> Value {
-        wire::clear_output(response_id)
+    /// Asks the server to end a reply and drop its queued audio. The flag says
+    /// whether the server already finished generating it. `None` if there is nothing
+    /// to ask. Unlike `response.cancel`, the default stays valid after
+    /// generation finishes.
+    fn stop_reply(&self, response_id: &str, _generated: bool) -> Option<Value> {
+        Some(wire::clear_output(response_id))
     }
 
-    fn close_session(&self) -> Value {
-        wire::close_session()
+    /// Asks the server to end the session and confirm it. `None` if closing the
+    /// socket is the only way to end one.
+    fn close_session(&self) -> Option<Value> {
+        Some(wire::close_session())
     }
 
-    /// Keeps an idle session from expiring.
-    fn heartbeat(&self) -> Value {
-        wire::heartbeat()
+    /// Keeps an idle session from expiring. `None` if sessions do not expire.
+    fn heartbeat(&self) -> Option<Value> {
+        Some(wire::heartbeat())
     }
 
     /// Returns the encoder for typed input, or why it cannot be offered.
@@ -119,8 +134,9 @@ pub trait Profile {
     }
 }
 
-/// Encodes typed text. The flag says whether the model should answer it now.
-pub type TextEncoder = fn(&str, bool) -> Value;
+/// Encodes typed text as events to send in order. The flag says whether the
+/// model should answer it now.
+pub type TextEncoder = fn(&str, bool) -> Vec<Value>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextUnavailable {

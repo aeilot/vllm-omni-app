@@ -28,6 +28,12 @@ pub(super) fn common_action(event: &Value) -> Action {
             response_id,
             audio: audio_payload(event),
         },
+        "response.output_audio_transcript.delta" | "response.audio_transcript.delta" => {
+            Action::ReplyText {
+                response_id,
+                text: event["delta"].as_str().unwrap_or_default().to_owned(),
+            }
+        }
         "response.output_audio.done" | "response.audio.done" => {
             Action::ReplyAudioEnded { response_id }
         }
@@ -88,6 +94,11 @@ pub(super) fn response_id(event: &Value) -> Option<String> {
         .or_else(|| event["response"]["id"].as_str())
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
+}
+
+/// Uploads audio in the format the session agreed on.
+pub(super) fn append_audio(pcm: &Pcm) -> Value {
+    json!({"type": "input_audio_buffer.append", "audio": encode_audio(pcm)})
 }
 
 pub(super) fn encode_audio(pcm: &Pcm) -> String {

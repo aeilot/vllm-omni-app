@@ -61,7 +61,7 @@ A hosted API sends the user's voice, text and instructions to a third party. Nam
 Users supply their own API keys. The project does not ship or proxy a shared one.
 
 - Store keys in the Keychain, apart from other settings.
-- Send a key only in a request header, only over `wss://` and only to the backend it was saved for.
-- Keep keys out of addresses, logs, traces and error messages.
+- Send a key only in a request header, only over `wss://` and only to the backend it was saved for. The core refuses to send one over an unencrypted connection, even to the same device.
+- Keep keys out of addresses, logs, traces and error messages. The WebSocket library's trace logs would include the key and the conversation, so the core compiles them out.
 
 Export only the timing and pseudonymous identifiers needed to diagnose a run, alongside sanitized test metadata. Keep credentials, conversation content and media out of traces.

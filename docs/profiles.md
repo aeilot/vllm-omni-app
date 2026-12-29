@@ -4,7 +4,7 @@ A profile adapter maps server events to session actions and describes which inpu
 
 ## Comparing the backends
 
-Hosted details come from each provider's documentation, checked on 28 December 2026. No hosted backend has been tested with this client.
+Hosted details come from each provider's documentation, checked on 28 December 2026 and for Fish again on 29 December. No hosted backend has been tested with this client.
 
 | | Fish Realtime1-Mini | Qwen-Omni Realtime | vLLM-Omni |
 | --- | --- | --- | --- |
@@ -17,19 +17,25 @@ Hosted details come from each provider's documentation, checked on 28 December 2
 | Typed text | `conversation.item.create` | Undocumented, see below | MiniCPM-o yes. Qwen unverified |
 | Playback reports | Not used | Not documented | `playback.ack` |
 
-The current core assumes some vLLM-Omni behavior. Hosted backends need a sign-in header, their own query parameters, optional playback reports, and a way to close without `session.close` or `session.heartbeat`.
+Profiles follow vLLM-Omni unless they say otherwise. A hosted profile can leave out playback reports, heartbeats and the request to close, in which case closing the socket ends the session. The API key is not part of a profile. The app passes it to `omni-client` beside the address.
 
 ## Hosted · Fish Audio Realtime1-Mini
 
-This is the first hosted backend. It follows the [OpenAI Realtime event protocol](https://docs.fish.audio/api-reference/endpoint/websocket/realtime), documents typed input, and has open weights that vLLM-Omni can also serve. The API costs $1.20 per hour from `session.created` until the socket closes, including silence.
+This is the first hosted backend, implemented in [`fish.rs`](../crates/omni-core/src/profile/fish.rs). It follows the [OpenAI Realtime event protocol](https://docs.fish.audio/api-reference/endpoint/websocket/realtime), documents typed input, and has open weights that vLLM-Omni can also serve. The API costs $1.20 per hour from `session.created` until the socket closes, including silence.
 
 - Send `session.update` before the first audio. The first audio event fixes the input format.
 - On `input_audio_buffer.speech_started`, drop buffered audio at once. The server ends the reply with `status: "cancelled"` and trims its own history, so `conversation.item.truncate` has no effect.
+- `response.cancel` names no reply. Send it only while the server is still sending one, since a late one could stop the next reply. `response.done` arrives once the server has finished playing the reply on its own schedule.
 - For a typed correction, cancel the reply and send a user message with `conversation.item.create`. The server adds it to the conversation without answering, and replies with `conversation.item.added`. That reply is the evidence that the original session accepted the correction.
 - A session cannot be resumed after its connection closes.
+- Some errors, such as `no_free_session` and `engine_failed`, are followed by the server closing the connection. The profile treats those as the end of the session and reports the rest.
 - The provider has evaluated the model only on English calls. Set `fish.language` when the user speaks another language.
 
-The documentation asks clients to send audio continuously, silence included. Check what the model does while the microphone is muted. Sending `response.create` to answer typed text also needs checking, because the documentation describes it only for manual turns and opening lines.
+The documentation asks clients to send audio continuously, silence included. Check what the model does while the microphone is muted. Sending `response.create` to answer typed text also needs checking, because the documentation describes it only for manual turns and opening lines. The profile sends it when the user wants an answer right away.
+
+Fish advises against shipping an API key inside an app and offers [one-time tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens) for that case. This project ships no key. Users enter their own, and a token is sent the same way.
+
+A vLLM-Omni server running the same model speaks a different protocol, so this profile cannot connect to one. The Web UI's [`fish-realtime` profile](https://github.com/vllm-project/vllm-omni/blob/main/examples/online_serving/realtime_web/app/static/profiles/fish_realtime.js) shows that version, with 16 kHz input, 44.1 kHz output and `playback.ack`.
 
 ## Hosted · Qwen-Omni Realtime
 
@@ -41,7 +47,7 @@ The API reference documents `conversation.item.create` only for tool results. Th
 
 ## Hosted · MiniCPM-o
 
-MiniCPM-o 5.5 was announced as an API on 23 December 2026, and its weights are not published yet. We have not confirmed its protocol. The realtime endpoint documented for MiniCPM-o 4.5 returned 404 when checked, so this project does not plan to use it.
+MiniCPM-o 5.5 was announced as an API on 23 December 2026. We have not confirmed the hosted protocol. Its weights have since been published for [self-hosting](#vllm-omni--minicpm-o-55). The realtime endpoint documented for MiniCPM-o 4.5 returned 404 when checked, so this project does not plan to use it.
 
 ## vLLM-Omni · Opening a session
 
@@ -76,6 +82,12 @@ A complete audio unit queued before the text reaches the model first. A partial 
 Muting completes a partial unit with silence, as the Web UI does, so the last words reach the model. No microphone audio is sent after that.
 
 See the [native text input protocol](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/docs/serving/realtime_duplex_api.md#L2484-L2529) for fragment and generation behavior.
+
+## vLLM-Omni · MiniCPM-o 5.5
+
+vLLM-Omni [added MiniCPM-o 5.5](https://github.com/vllm-project/vllm-omni/pull/12930) on 28 December 2026, and its [weights](https://huggingface.co/openbmb/MiniCPM-o-5_5) are public. There is no profile for it here yet.
+
+It cannot replace 4.5 in the MVP conversation, because the [server rejects `input.text.append`](https://github.com/vllm-project/vllm-omni/blob/main/docs/serving/realtime_duplex_api.md#minicpm-o-55) for this model and the typed correction has no documented path. The default deployment needs two GPUs, one with more than 80 GB of memory.
 
 ## vLLM-Omni · Qwen3-Omni (`qwen3-turn --vad`)
 
