@@ -1,5 +1,6 @@
 import AVFAudio
 import OmniCore
+import os
 
 public enum AudioError: Error, Equatable {
     case microphoneDenied
@@ -49,6 +50,8 @@ public final class VoiceAudio: @unchecked Sendable {
     /// Only used by whoever calls `play`.
     private var playbackResampler: Resampler?
 
+    private let level = OSAllocatedUnfairLock<Float>(initialState: 0)
+
     // Everything below belongs to this queue. All instances share it, so that one
     // has let go of the devices before the next takes them.
     private static let queue = DispatchQueue(label: "voice-audio", qos: .userInteractive)
@@ -80,6 +83,13 @@ public final class VoiceAudio: @unchecked Sendable {
 
     /// How often a reply ran dry before all of it had arrived.
     public var underruns: Int { speaker.underruns }
+
+    /// How loud the microphone is right now, from 0 to 1. Independent of whether
+    /// the model speaks or the conversation is muted.
+    public var microphoneLevel: Float { level.withLock { $0 } }
+
+    /// Whether a reply is coming out of the speaker.
+    public var isPlaying: Bool { speaker.isPlaying }
 
     /// Asks for the microphone if necessary, then turns it on. Returns once it
     /// can hear the user.
@@ -123,6 +133,7 @@ public final class VoiceAudio: @unchecked Sendable {
             engine?.stop()
             engine = nil
             sink = nil
+            level.withLock { $0 = 0 }
             #if os(iOS)
                 if case .hardware = device {
                     try? AVAudioSession.sharedInstance().setActive(
@@ -266,6 +277,8 @@ public final class VoiceAudio: @unchecked Sendable {
         guard let handlers else { return }
         let captured = captureResampler?.convert(microphone.read()) ?? []
         if !captured.isEmpty {
+            let power = captured.reduce(0) { $0 + $1 * $1 } / Float(captured.count)
+            level.withLock { $0 = min(power.squareRoot(), 1) }
             handlers.captured(
                 AudioBatch(samples: captured.map(Int16.init(clamping:)), sampleRate: captureRate))
         }

@@ -149,7 +149,7 @@ struct VoiceAudioTests {
         #expect(ack.number("played_ms") == 50)
 
         conversation.close()
-        try await peer.send(["type": "session.closed"])
+        await peer.confirmClose()
         #expect(await events.next() == .ended(end: .closedByUser))
         try await running.value
     }

@@ -38,9 +38,18 @@ jobs:
       - run: apple/build-core.sh
       - run: swift test
         working-directory: apple
+      - name: Build the Mac app
+        run: |
+          xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
+            -destination 'platform=macOS,arch=arm64' -quiet
       - name: Test on an iPhone simulator
         working-directory: apple
         run: |
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet
+          xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" || {
+              # The quiet log names the failed tests but not the reasons.
+              xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"
+              exit 1
+            }

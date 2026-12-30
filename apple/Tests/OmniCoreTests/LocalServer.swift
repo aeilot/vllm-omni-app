@@ -80,6 +80,15 @@ final class LocalServer: Sendable {
             try await send(["type": "session.updated", "session": session])
         }
 
+        /// Waits until the client asks to close, then confirms it. Confirming any
+        /// sooner would look as if the server had ended the session.
+        func confirmClose() async {
+            while let event = await receive(), event["type"] != "session.close" {}
+            // The client waits a second for this and then hangs up regardless, so
+            // on a slow machine it may already be gone.
+            try? await send(["type": "session.closed"])
+        }
+
         func sendAudio(_ responseID: String, _ audio: Data, format: String = "pcm16") async throws {
             try await send([
                 "type": "response.output_audio.delta", "response_id": responseID,

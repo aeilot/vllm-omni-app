@@ -120,8 +120,7 @@ struct ConversationTests {
         let (conversation, server, peer) = try await qwen()
         defer { withExtendedLifetime(server) {} }
         conversation.close()
-        #expect(await peer.receive()?["type"] == "session.close")
-        try await peer.send(["type": "session.closed"])
+        await peer.confirmClose()
         var events: [Event] = []
         for await event in conversation.events { events.append(event) }
         #expect(events == [.ended(end: .closedByUser)])
