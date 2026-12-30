@@ -139,7 +139,7 @@ The app offers to save such a trace when a call ends. It stays on the device unl
 | `stopped` | The core received an interruption and told the player to stop. |
 | `queue_clear_ms` | Time from `stopped` until the player had dropped its queue. |
 | `heard_ms` | How much of a reply the player handed to the device. |
-| `output_latency_ms` | The system's own estimate of the delay between the device and the ear, read when the call ends. |
+| `output_latency_ms` | The driver's own estimate of the delay from the device's buffer to the speaker, including one buffer. Read when the call ends and left out if unknown. |
 | `buffer_ms`, `ran_dry` | Audio collected before a reply starts, and how often a reply ran out of it. |
 
 `queue_clear_ms` is not the rendered latency. The device still plays what it already holds, for about `output_latency_ms`. Their sum is an estimate, and a measurement needs a recording of the speaker. A trace also cannot show how long the server took to notice that the user spoke, because it does not record the user's voice.

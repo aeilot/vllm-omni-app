@@ -134,8 +134,8 @@ public final class VoiceAudio: @unchecked Sendable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             handlers = nil
-            if let engine, engine.isRunning {
-                latency = engine.outputNode.presentationLatency
+            if case .hardware = device, engine?.isRunning == true {
+                latency = outputDeviceLatency()
             }
             engine?.stop()
             engine = nil
@@ -151,7 +151,8 @@ public final class VoiceAudio: @unchecked Sendable {
     }
 
     /// Seconds between handing audio to the device and hearing it, as the system
-    /// estimated it when the audio closed. Waits for a close that is under way.
+    /// estimated it when the audio closed. Nil if it is not known. Waits for a
+    /// close that is under way.
     public func outputLatency() async -> Double? {
         await withCheckedContinuation { done in
             queue.async { [self] in done.resume(returning: latency) }

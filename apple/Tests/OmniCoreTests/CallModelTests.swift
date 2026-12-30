@@ -94,7 +94,7 @@ struct CallModelTests {
         #expect(content["backend"] as? String == "Qwen3-Omni, vLLM-Omni")
         let player = try #require(content["player"] as? [String: Any])
         #expect(player["buffer_ms"] as? Double ?? 0 > 0)
-        #expect(player["output_latency_ms"] != nil)
+        #expect(player["output_latency_ms"] == nil, "an unknown delay is not zero")
         let events = try #require(content["events"] as? [[String: Any]])
         let names = events.compactMap { $0["event"] as? String }
         #expect(names == ["connected", "ready", "reply_interrupted", "hang_up", "ended"])
