@@ -43,4 +43,4 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -scheme OmniCore -destination "id=$device" -quiet
+          xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet

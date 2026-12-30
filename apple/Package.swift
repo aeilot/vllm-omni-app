@@ -6,7 +6,8 @@ let package = Package(
     name: "OmniCore",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
-        .library(name: "OmniCore", targets: ["OmniCore"])
+        .library(name: "OmniCore", targets: ["OmniCore"]),
+        .library(name: "OmniAudio", targets: ["OmniAudio"]),
     ],
     targets: [
         .binaryTarget(name: "OmniCoreFFI", path: ".build-core/OmniCoreFFI.xcframework"),
@@ -15,6 +16,8 @@ let package = Package(
             dependencies: ["OmniCoreFFI"],
             linkerSettings: [.linkedFramework("Security")]
         ),
-        .testTarget(name: "OmniCoreTests", dependencies: ["OmniCore"]),
+        .target(name: "OmniAudio", dependencies: ["OmniCore"]),
+        .executableTarget(name: "omni-talk", dependencies: ["OmniAudio"]),
+        .testTarget(name: "OmniCoreTests", dependencies: ["OmniCore", "OmniAudio"]),
     ]
 )
