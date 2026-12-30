@@ -32,8 +32,8 @@ struct Model {
     confirms_text: bool,
     remembers_the_train: bool,
     answers_typed_questions: bool,
-    /// Otherwise it waits for silence that a muted client never sends.
-    answers_while_muted: bool,
+    /// The question is asked twice, the second time just before muting.
+    questions_answered: usize,
     fails_after: Option<Duration>,
 }
 
@@ -43,7 +43,7 @@ const GOOD: Model = Model {
     confirms_text: true,
     remembers_the_train: true,
     answers_typed_questions: true,
-    answers_while_muted: true,
+    questions_answered: 2,
     fails_after: None,
 };
 
@@ -57,7 +57,7 @@ struct Server {
     next_piece: Instant,
     heard: Option<i16>,
     silent_chunks: usize,
-    last_voice: Instant,
+    questions: usize,
 }
 
 impl Server {
@@ -72,7 +72,7 @@ impl Server {
             next_piece: now,
             heard: None,
             silent_chunks: 0,
-            last_voice: now,
+            questions: 0,
         }
     }
 
@@ -125,7 +125,6 @@ impl Server {
             return;
         }
         self.silent_chunks = 0;
-        self.last_voice = Instant::now();
         if self.heard.replace(level).is_none() && self.model.hears_interruptions {
             self.cancel();
             self.events
@@ -142,9 +141,16 @@ impl Server {
             self.events.push_back(json!({"type": "error",
                 "error": {"code": "engine_failed", "message": "Kyoto broke it"}}));
         }
-        let paused = self.last_voice.elapsed() >= Duration::from_millis(500);
-        if paused && (self.model.answers_while_muted || self.silent_chunks >= 25) {
-            match self.heard.take() {
+        // Fish takes a pause from the audio itself, so sending nothing is not one.
+        if self.silent_chunks >= 25 {
+            let heard = self.heard.take();
+            if heard == Some(QUESTION) {
+                self.questions += 1;
+                if self.questions > self.model.questions_answered {
+                    return;
+                }
+            }
+            match heard {
                 Some(STORY) => self.reply("Kyoto was founded in 794.", 200),
                 Some(STOP) if self.model.resumes_the_story => self.reply("As I was saying,", 30),
                 Some(STOP) if self.model.hears_interruptions => self.reply("Okay.", 2),
@@ -295,7 +301,7 @@ async fn each_shortcoming_shows_up_in_its_own_check() {
         ),
         (
             Model {
-                answers_while_muted: false,
+                questions_answered: 1,
                 ..GOOD
             },
             ["passed", "passed", "passed", "passed", "failed"],

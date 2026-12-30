@@ -16,7 +16,8 @@ pub enum Input {
     Heartbeat,
     /// The user ended the conversation.
     Close,
-    /// Microphone audio at the profile's input sample rate.
+    /// Microphone audio at the profile's input sample rate. Keep it coming
+    /// while muted, since some servers need silence in its place.
     Captured(Pcm),
     SetMuted(bool),
     /// Typed input. It interrupts any pending reply first. Set `reply` to have
@@ -403,7 +404,9 @@ impl Session {
     }
 
     fn capture(&mut self, pcm: &Pcm, out: &mut Vec<Output>) {
-        if !self.microphone_upload_enabled() || pcm.samples.is_empty() {
+        let silenced = self.muted && self.profile.needs_continuous_audio();
+        let uploads = self.microphone_upload_enabled() || silenced;
+        if self.phase != Phase::Ready || !uploads || pcm.samples.is_empty() {
             return;
         }
         let expected = self.profile.input_sample_rate();
@@ -417,6 +420,14 @@ impl Session {
         if let Some(unit) = self.profile.input_unit_samples() {
             self.partial_unit = (self.partial_unit + pcm.samples.len()) % unit;
         }
-        out.push(Output::Send(self.profile.append_audio(pcm)));
+        let event = if silenced {
+            self.profile.append_audio(&Pcm {
+                samples: vec![0; pcm.samples.len()],
+                sample_rate: expected,
+            })
+        } else {
+            self.profile.append_audio(pcm)
+        };
+        out.push(Output::Send(event));
     }
 }

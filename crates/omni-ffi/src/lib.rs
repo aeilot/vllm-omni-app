@@ -127,6 +127,8 @@ impl Conversation {
     }
 
     /// Audio passed to `send_audio` after this call is not uploaded while muted.
+    /// Keep passing it: some servers need silence in its place, or they never
+    /// notice that the user has finished speaking.
     pub fn set_muted(&self, muted: bool) {
         self.send(Input::SetMuted(muted));
     }

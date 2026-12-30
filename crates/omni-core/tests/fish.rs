@@ -60,6 +60,7 @@ fn opens_a_session_with_only_documented_settings() {
         [json!({"type": "session.update", "session": {
             "type": "realtime",
             "audio": {"input": {"format": format}, "output": {"format": format}},
+            "fish": {"audio_lead_ms": 300},
             "instructions": "Be brief.",
         }})]
     );
@@ -75,6 +76,29 @@ fn audio_waits_until_its_format_is_settled() {
     replay.server(json!({"type": "session.updated", "session": {}}));
     replay.input(Input::Captured(pcm(1)));
     assert_eq!(replay.sent_types(), ["input_audio_buffer.append"]);
+}
+
+/// The model waits for a pause before it answers, and a client that sends
+/// nothing never pauses.
+#[test]
+fn muting_uploads_silence_in_place_of_the_microphone() {
+    let mut replay = Replay::fish();
+    replay.input(Input::SetMuted(true));
+    assert!(!replay.session.microphone_upload_enabled());
+    replay.input(Input::Captured(pcm(1)));
+    replay.input(Input::SetMuted(false));
+    replay.input(Input::Captured(pcm(1)));
+
+    let uploads: Vec<_> = replay.sent.iter().map(|event| &event["audio"]).collect();
+    assert_eq!(uploads, [&audio("", 0)["delta"], &audio("", 1)["delta"]]);
+}
+
+#[test]
+fn nothing_is_uploaded_before_the_session_opens_even_when_muted() {
+    let mut replay = Replay::new(FishRealtime::default());
+    replay.input(Input::SetMuted(true));
+    replay.input(Input::Captured(pcm(1)));
+    assert!(replay.sent.is_empty());
 }
 
 #[test]

@@ -3,6 +3,9 @@ use crate::Pcm;
 use serde_json::{Value, json};
 
 const RATE: u32 = 24_000;
+/// How far ahead of playback the server sends audio, to ride out a slow network.
+/// It allows up to 500 ms and defaults to 100. This does not delay a reply.
+const AUDIO_LEAD_MS: u32 = 300;
 const DEFAULT_MODEL: &str = "realtime-1-mini";
 
 /// Errors after which the server closes the connection.
@@ -48,12 +51,18 @@ impl Profile for FishRealtime {
         let session = json!({
             "type": "realtime",
             "audio": {"input": {"format": format}, "output": {"format": format}},
+            "fish": {"audio_lead_ms": AUDIO_LEAD_MS},
         });
         wire::open_session(session, &self.config)
     }
 
     fn input_sample_rate(&self) -> u32 {
         RATE
+    }
+
+    /// The model listens continuously to decide when to speak.
+    fn needs_continuous_audio(&self) -> bool {
+        true
     }
 
     fn map_event(&mut self, event: &Value) -> Action {

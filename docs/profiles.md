@@ -31,7 +31,7 @@ This is the first hosted backend, implemented in [`fish.rs`](../crates/omni-core
 - Some errors, such as `no_free_session` and `engine_failed`, are followed by the server closing the connection. The profile treats those as the end of the session and reports the rest.
 - The provider has evaluated the model only on English calls. Set `fish.language` when the user speaks another language.
 
-The documentation asks clients to send audio continuously, silence included. Check what the model does while the microphone is muted. Sending `response.create` to answer typed text also needs checking, because the documentation describes it only for manual turns and opening lines. The profile sends it when the user wants an answer right away.
+The server needs audio at all times, silence included, to notice that the user has finished. While the microphone is muted, the core therefore uploads zeros in place of what was captured, and the app has to keep passing audio in. Audio is requested 300 ms ahead of playback to ride out a slow network. Sending `response.create` to answer typed text also needs checking, because the documentation describes it only for manual turns and opening lines. The profile sends it when the user wants an answer right away.
 
 Fish advises against shipping an API key inside an app and offers [one-time tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens) for that case. This project ships no key. Users enter their own, and a token is sent the same way.
 
