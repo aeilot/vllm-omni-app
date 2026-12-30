@@ -34,4 +34,4 @@ Linux is a development and test environment for the MVP. A Linux desktop client 
 
 ## First integration check
 
-Run the same interruption through Rust replay and the Swift bridge. Render 128 frames of reply A at 24 kHz, interrupt it, start reply B and release a delayed decode from A. Both paths should acknowledge 5 ms for A, discard the delayed audio and leave B playing. Then repeat the [device conversation](testing.md#3-run-the-same-conversation-on-each-device) with real audio.
+Run the same interruption through Rust replay and the Swift bridge. Render 128 frames of reply A at 24 kHz, interrupt it, start reply B and release a delayed decode from A. Both paths should acknowledge 5 ms for A, discard the delayed audio and leave B playing. Then repeat the [device conversation](testing.md#4-run-the-same-conversation-on-each-device) with real audio.

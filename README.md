@@ -10,7 +10,7 @@ The client is built on a harness written in Rust. A realtime model endpoint only
 | Harness | The Rust core underneath, with session, interruption, playback and replay logic plus a profile for each backend |
 | Backend | A self-hosted server or hosted API that runs the model |
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Fish, Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server, never a real model. Fish Audio is the first hosted backend in the core. Swift bindings carry a conversation to and from the core. There is no runnable client yet. Device testing is pending.
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Fish, Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. Fish Audio is the first hosted backend, and its Realtime1-Mini has held the test conversation on a Mac, through the microphone and the speaker. The other backends have only met a scripted local server. Swift bindings and native audio carry a conversation between the core and a Mac's or iPhone's microphone and speaker. The only client so far is a command-line tool. Nothing has run on an iPhone yet.
 
 ## One conversation across voice and text
 
@@ -24,7 +24,7 @@ Hosted APIs come first, because they let us test real conversations without a la
 
 | Backend | Runs on | Status |
 | --- | --- | --- |
-| Fish Audio Realtime1-Mini | Hosted API | Replay tested |
+| Fish Audio Realtime1-Mini | Hosted API | Tested live on a Mac |
 | Qwen-Omni Realtime | Hosted API | Planned |
 | MiniCPM-o 5.5 | Hosted API | Waiting for a confirmed protocol |
 | MiniCPM-o 5.5 | Your vLLM-Omni server | No typed text yet, so no profile here |
@@ -56,5 +56,7 @@ The Swift package in [`apple`](apple) wraps the core for macOS and iOS. Building
 apple/build-core.sh
 swift test --package-path apple
 ```
+
+The package has two libraries. `OmniCore` holds the bindings, and `OmniAudio` connects a conversation to the microphone and the speaker. Its command-line tool, `omni-talk`, lets you [talk to a model on a Mac](docs/testing.md#3-test-native-audio) before there is an app.
 
 Model authors can help by sharing a minimal server configuration or a sanitized event sequence. For native audio, UI or device testing, mention the device and profile you can try in the [RFC discussion](https://github.com/vllm-project/vllm-omni/issues/13138).

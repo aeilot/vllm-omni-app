@@ -23,7 +23,9 @@ flowchart LR
 
 SwiftUI presents the transcript, microphone controls and text composer together. It shows when the model is listening, speaking or waiting for input. Switching input methods leaves the socket and conversation history intact. The [profile adapter](profiles.md) tells the view which controls are available and why an operation may be unavailable.
 
-The native audio layer owns microphone permissions, routing, capture and playback. The Swift bindings use UniFFI. Audio crosses the Swift–Rust boundary in batches, which belongs outside the realtime audio callback.
+The native audio layer owns microphone permissions, routing, capture and playback. The microphone and the speaker share one audio engine, so the system's echo cancellation can take the model's voice out of what the microphone hears. Without it, the model would interrupt itself. A reply starts once 100 ms of it has arrived, which hides small gaps in delivery. The realtime threads only copy samples to and from two buffers. A timer moves audio and playback reports between those buffers and the core every 20 ms.
+
+The Swift bindings use UniFFI. Audio crosses the Swift–Rust boundary in batches, which belongs outside the realtime audio callback.
 
 The app starts a conversation, then waits for one event at a time and carries it out before asking for the next. This keeps a stop behind the audio it follows. Calls into Rust only add to a queue and never block. Each conversation runs on its own thread, so a busy interface cannot delay the core. It ends when the app closes or releases it.
 
@@ -56,7 +58,7 @@ The [replay tests](testing.md) exercise these transitions even when generation h
 
 ## Endpoint and privacy
 
-Show the selected endpoint before capture begins. Use secure WebSockets (`wss://`) for remote connections. The client refuses an unencrypted address unless it points to the same device, and it trusts the certificates the operating system trusts. Display a microphone indicator while capture is active. Muting must stop microphone uploads. Remote API-key support for vLLM-Omni depends on [upstream authentication work](https://github.com/vllm-project/vllm-omni/issues/13133).
+Show the selected endpoint before capture begins. Use secure WebSockets (`wss://`) for remote connections. The client refuses an unencrypted address unless it points to the same device, and it trusts the certificates the operating system trusts. Display a microphone indicator while capture is active. Muting must stop microphone uploads. Capture itself goes on, because some servers need silence in its place. Remote API-key support for vLLM-Omni depends on [upstream authentication work](https://github.com/vllm-project/vllm-omni/issues/13133).
 
 A hosted API sends the user's voice, text and instructions to a third party. Name that provider before the first capture and link to its data policy. Hosted sessions can also cost money for as long as they stay open, including silence, so show when one is active and end it when the user leaves.
 
