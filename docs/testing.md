@@ -16,9 +16,13 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 | Stop a Fish reply before and after the server finishes it | Playback stops both times. `response.cancel` is sent only the first time, since it could otherwise stop the next reply. |
 | Append MiniCPM text between two parts of a microphone unit | The text can be processed while the partial audio remains buffered. Later audio completes the unit without losing samples. |
 
-These cases are covered by [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs), [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs) and [`fish.rs`](../crates/omni-core/tests/fish.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. The Fish cases follow the event order in its documentation. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
+These cases are covered by [`shared_fixtures.rs`](../crates/omni-core/tests/shared_fixtures.rs), [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs), [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs) and [`fish.rs`](../crates/omni-core/tests/fish.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. The Fish cases follow the event order in its documentation. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
 
-The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units. Once the Web UI and Rust can replay the same cases, propose language-neutral fixtures upstream.
+The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units.
+
+### Cases shared with the Web UI
+
+The first two cases in the table come from [one JSON file](../crates/omni-core/tests/fixtures/speech_interrupts_reply.json) that names no language or player. Its [format](../crates/omni-core/tests/fixtures/README.md) keeps rendered frames apart from queued ones, so a client cannot pass by acknowledging audio that nobody heard. The Web UI's own player passed the same file on 30 December 2026 at upstream revision `ac17c85a`. That runner is not part of either repository yet.
 
 ### Connection tests
 
@@ -136,6 +140,9 @@ The app offers to save such a trace when a call ends. It stays on the device unl
 | Field | Meaning |
 | --- | --- |
 | `at_ms` | Milliseconds since the app started connecting. |
+| `input_modes` | What the server says it takes, in `ready`. Left out if it lists nothing, as hosted APIs may. |
+| `text_input` | Whether typed text is `available`, in `ready`, or the reason why not. |
+| `playback_ack` | The client queued a `playback.ack` for sending. `played_ms` is the time it reported. Backends that track playback themselves get none. |
 | `stopped` | The core received an interruption and told the player to stop. |
 | `queue_clear_ms` | Time from `stopped` until the player had dropped its queue. |
 | `heard_ms` | How much of a reply the player handed to the device. |

@@ -1,3 +1,4 @@
+use omni_core::profile::{TextUnavailable, accepted_input_modes, acknowledged_playback};
 use omni_core::{Anomaly, Disconnect, End, Input, Output, PlaybackId};
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -10,6 +11,8 @@ pub struct Trace {
     started: Instant,
     replies: Vec<String>,
     events: Vec<Value>,
+    /// What the server said it takes, if it did.
+    input_modes: Option<Vec<String>>,
     /// The queue that is audible now, as far as the player has reported.
     heard: Option<PlaybackId>,
     /// A queue that was told to stop and has not reported back yet.
@@ -28,6 +31,7 @@ impl Trace {
             started: Instant::now(),
             replies: Vec::new(),
             events: Vec::new(),
+            input_modes: None,
             heard: None,
             stopping: None,
         }
@@ -97,12 +101,17 @@ impl Trace {
                 }
                 self.record_reply("playback_ended", &id.response_id, fields);
             }
+            Input::ServerEvent(event) => {
+                if let Some(modes) = accepted_input_modes(event) {
+                    let modes = modes.into_iter().map(|mode| name(mode).to_owned());
+                    self.input_modes = Some(modes.collect());
+                }
+            }
             // Captured audio arrives 50 times a second and says nothing here.
             // The effects of the others are recorded as outputs.
             Input::Captured(_)
             | Input::Decoded { .. }
             | Input::Heartbeat
-            | Input::ServerEvent(_)
             | Input::Disconnected(_) => {}
         }
     }
@@ -110,7 +119,13 @@ impl Trace {
     /// Records what the session decided, at the moment it did.
     pub(crate) fn output(&mut self, output: &Output) {
         match output {
-            Output::Ready { .. } => self.record("ready", json!({})),
+            Output::Ready { text_input } => {
+                let mut fields = json!({"text_input": availability(*text_input)});
+                if let Some(modes) = &self.input_modes {
+                    fields["input_modes"] = json!(modes);
+                }
+                self.record("ready", fields);
+            }
             Output::Ended(end) => self.record("ended", json!({"cause": cause(end)})),
             Output::ServerError(error) => {
                 let code = code(error.code.as_deref());
@@ -139,7 +154,13 @@ impl Trace {
             Output::Decode { id, .. } => {
                 self.record_reply("encoded_audio", &id.playback.response_id, json!({}));
             }
-            Output::Send(_) | Output::ReplyText { .. } => {}
+            Output::Send(event) => {
+                if let Some((response_id, played_ms)) = acknowledged_playback(event) {
+                    let fields = json!({"played_ms": played_ms});
+                    self.record_reply("playback_ack", response_id, fields);
+                }
+            }
+            Output::ReplyText { .. } => {}
         }
     }
 }
@@ -160,17 +181,26 @@ fn cause(end: &End) -> String {
     }
 }
 
-/// A server chooses its own codes. Lets through what looks like one, so that a
-/// sentence put in its place cannot end up in a trace.
-fn code(code: Option<&str>) -> &str {
-    let is_name = |code: &&str| {
-        code.len() <= 64
-            && code
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    };
-    match code {
-        None | Some("") => "unknown",
-        Some(code) => Some(code).filter(is_name).unwrap_or("unrecognized"),
+fn availability(text_input: Result<(), TextUnavailable>) -> &'static str {
+    match text_input {
+        Ok(()) => "available",
+        Err(TextUnavailable::NotReady) => "not_ready",
+        Err(TextUnavailable::Unverified) => "unverified",
+        Err(TextUnavailable::NotAdvertised) => "not_advertised",
+        Err(TextUnavailable::ManualResponses) => "manual_responses",
     }
+}
+
+fn code(code: Option<&str>) -> &str {
+    code.filter(|code| !code.is_empty()).map_or("unknown", name)
+}
+
+/// A server chooses its own names. Lets through what looks like one, so that a
+/// sentence put in its place cannot end up in a trace.
+fn name(name: &str) -> &str {
+    let is_name = name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+    if is_name { name } else { "unrecognized" }
 }

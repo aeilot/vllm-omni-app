@@ -9,6 +9,7 @@ mod wire;
 pub use fish::FishRealtime;
 pub use minicpm::MiniCpmNative;
 pub use qwen3::Qwen3Vad;
+pub use wire::{accepted_input_modes, acknowledged_playback};
 
 use crate::Pcm;
 use serde_json::Value;

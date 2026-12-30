@@ -1,6 +1,7 @@
 //! Qwen interruption cases ported from the Realtime Web UI at `99214dfc`
 //! (`tests/examples/test_realtime_web_profiles.cjs`), followed by cases from
-//! `docs/testing.md` that the Web UI does not cover.
+//! `docs/testing.md` that the Web UI does not cover. The first Web UI case, speech
+//! during playback, is in `shared_fixtures.rs`.
 
 mod support;
 
@@ -11,26 +12,6 @@ use support::*;
 const SECOND: usize = RATE as usize;
 
 // --- Ported from the Web UI ---
-
-/// "Qwen speech interrupts actual playback after generation completed=..."
-#[test]
-fn speech_stops_playback_whether_or_not_generation_finished() {
-    for generated in [false, true] {
-        let mut replay = Replay::qwen().playing_old();
-        if generated {
-            replay.server(audio_done("old"));
-            replay.server(done("old", "completed"));
-        }
-        replay.server(speech_started());
-
-        replay.assert_silent();
-        assert!(replay.session.microphone_upload_enabled());
-        // 128 of 24,000 frames were heard. The queued rest must not count.
-        assert_eq!(replay.acks(), [("old", 5)], "generated={generated}");
-        assert_eq!(replay.interrupted, ["old"]);
-        assert!(replay.completed.is_empty());
-    }
-}
 
 /// "Qwen cancellation preempts pending decode and does not delay the next response"
 #[test]
