@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. The app has been tried on an iPhone, but the results are not recorded yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app, and on an iPhone with the app.
 
 ## 1. Replay session events in Rust
 
@@ -90,7 +90,7 @@ swift run --package-path apple omni-talk
 
 [`CallModelTests.swift`](../apple/Tests/OmniCoreTests/CallModelTests.swift) drives the state behind the views against a local server, without a microphone. It checks that interrupted replies are marked, that text is offered only where the server takes it, and that a call that never began explains why. The SwiftUI previews in [`OmniUI`](../apple/Sources/OmniUI) show a voice interruption, a typed correction and a profile with text unavailable.
 
-A simulator uses the Mac's microphone and has no phone calls or headphones, so it cannot stand in for an iPhone. On the device, check these as well:
+A simulator uses the Mac's microphone and has no phone calls or headphones, so it cannot stand in for an iPhone. These passed on an iPhone on 29 December 2026. Check them again when the audio code changes:
 
 - Leaving the app or locking the phone hangs up, and the app says so when you return. The screen does not lock by itself during a call.
 - The model does not interrupt itself through the loudspeaker.
@@ -105,14 +105,14 @@ Start a fresh session for each row. Confirm that one spoken request and reply wo
 3. Type “Change my destination to Osaka.”
 4. Ask aloud “Where am I going, and how am I getting there?”
 
-Hosted runs come first. The self-hosted rows match the RFC. The first three rows are from 29 December 2026. A second run of the command-line row left playback unverified, because the model apologized for more than five seconds after “Stop.”
+Hosted runs come first. The self-hosted rows match the RFC. The first four rows are from 29 December 2026. A second run of the command-line row left playback unverified, because the model apologized for more than five seconds after “Stop.”
 
 | Device | Backend | Playback | Session | Recall | Redacted trace |
 | --- | --- | --- | --- | --- | --- |
 | Command line, synthetic speech | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
 | Mac, `omni-talk` | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | Mac app | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
-| iPhone | Fish Realtime1-Mini | Not recorded | Not recorded | Not recorded | Pending |
+| iPhone | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |
 | iPhone | `minicpm-native` | Not run | Not run | Not run | Pending |
