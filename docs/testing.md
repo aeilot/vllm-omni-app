@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. No conversation has been held on an iPhone yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. The app has been tried on an iPhone, but the results are not recorded yet.
 
 ## 1. Replay session events in Rust
 
@@ -112,7 +112,7 @@ Hosted runs come first. The self-hosted rows match the RFC. The first three rows
 | Command line, synthetic speech | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
 | Mac, `omni-talk` | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | Mac app | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
-| iPhone | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
+| iPhone | Fish Realtime1-Mini | Not recorded | Not recorded | Not recorded | Pending |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |
 | iPhone | `minicpm-native` | Not run | Not run | Not run | Pending |
