@@ -60,7 +60,6 @@ struct CallModelTests {
         try await peer.send(words("A", "Kyoto"))
         try await until { !model.lines.isEmpty }
         model.hangUp()
-        while let event = await peer.receive(), event["type"] != "session.close" {}
         await peer.confirmClose()
         try await until { model.phase == .ended }
         #expect(model.notice == nil)
