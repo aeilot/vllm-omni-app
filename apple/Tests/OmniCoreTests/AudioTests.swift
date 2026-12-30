@@ -75,6 +75,28 @@ private let b = PlaybackId(responseId: "B", generation: 1)
     }
 }
 
+@Suite struct ResamplerTests {
+    /// Batches grow when the app is held up, and nothing may go missing then.
+    @Test(arguments: [(48_000.0, 16_000.0), (44_100, 16_000), (24_000, 48_000)])
+    func theBatchSizeDoesNotChangeTheSound(from: Double, to: Double) throws {
+        let sound = (0..<24_000).map { 0.5 * Float(sin(2 * .pi * 440 * Double($0) / from)) }
+        func convert(by size: Int) throws -> [Float] {
+            let resampler = try #require(Resampler(from: from, to: to))
+            return stride(from: 0, to: sound.count, by: size).flatMap {
+                resampler.convert(Array(sound[$0..<min($0 + size, sound.count)]))
+            }
+        }
+        let expected = try convert(by: 480)
+        #expect(abs(Double(expected.count) - Double(sound.count) * to / from) < 100)
+        for size in [100, 960, 4096, 4800, 6000, 9600, 24_000] {
+            let converted = try convert(by: size)
+            #expect(abs(converted.count - expected.count) <= 2, "batches of \(size)")
+            let error = zip(converted, expected).map { abs($0 - $1) }.max() ?? 1
+            #expect(error < 0.001, "batches of \(size)")
+        }
+    }
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct VoiceAudioTests {
     /// The whole path, with an audio engine that renders on demand.

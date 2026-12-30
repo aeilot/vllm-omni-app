@@ -18,7 +18,15 @@ final class Resampler {
 
     /// Joins calls without a seam. Delays the stream by less than a millisecond.
     func convert(_ samples: [Float]) -> [Float] {
-        guard from != to, !samples.isEmpty else { return samples }
+        guard from != to else { return samples }
+        // The converter takes 4096 frames at a time and drops the rest of a
+        // larger buffer. One arrives whenever the reader was held up.
+        return stride(from: 0, to: samples.count, by: 1024).flatMap {
+            convertPiece(samples[$0..<min($0 + 1024, samples.count)])
+        }
+    }
+
+    private func convertPiece(_ samples: ArraySlice<Float>) -> [Float] {
         let room = AVAudioFrameCount(Double(samples.count) * to / from) + 64
         guard
             let input = AVAudioPCMBuffer(
@@ -26,7 +34,9 @@ final class Resampler {
             let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: room)
         else { return [] }
         input.frameLength = input.frameCapacity
-        input.floatChannelData![0].update(from: samples, count: samples.count)
+        samples.withUnsafeBufferPointer {
+            input.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count)
+        }
 
         nonisolated(unsafe) var next: AVAudioPCMBuffer? = input
         converter.convert(to: output, error: nil) { _, status in
