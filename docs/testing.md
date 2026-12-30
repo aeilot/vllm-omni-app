@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. Nothing has run on an iPhone.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. No conversation has been held on an iPhone yet.
 
 ## 1. Replay session events in Rust
 
@@ -89,6 +89,12 @@ swift run --package-path apple omni-talk
 ### The interface
 
 [`CallModelTests.swift`](../apple/Tests/OmniCoreTests/CallModelTests.swift) drives the state behind the views against a local server, without a microphone. It checks that interrupted replies are marked, that text is offered only where the server takes it, and that a call that never began explains why. The SwiftUI previews in [`OmniUI`](../apple/Sources/OmniUI) show a voice interruption, a typed correction and a profile with text unavailable.
+
+A simulator uses the Mac's microphone and has no phone calls or headphones, so it cannot stand in for an iPhone. On the device, check these as well:
+
+- Leaving the app or locking the phone hangs up, and the app says so when you return. The screen does not lock by itself during a call.
+- The model does not interrupt itself through the loudspeaker.
+- The conversation goes on after an alarm, and after headphones are connected or removed.
 
 ## 4. Run the same conversation on each device
 

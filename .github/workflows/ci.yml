@@ -38,10 +38,12 @@ jobs:
       - run: apple/build-core.sh
       - run: swift test
         working-directory: apple
-      - name: Build the Mac app
+      - name: Build the app for Mac and iPhone
         run: |
-          xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
-            -destination 'platform=macOS,arch=arm64' -quiet
+          for destination in 'platform=macOS,arch=arm64' 'generic/platform=iOS'; do
+            xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
+              -destination "$destination" -quiet CODE_SIGNING_ALLOWED=NO
+          done
       - name: Test on an iPhone simulator
         working-directory: apple
         run: |

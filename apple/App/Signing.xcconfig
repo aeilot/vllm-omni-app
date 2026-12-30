@@ -1,0 +1,11 @@
+// The Mac app is signed for local use, which takes no developer account.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_STYLE[sdk=macosx*] = Manual
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+
+// Running on an iPhone needs a development team. Put yours in Local.xcconfig,
+// which Git ignores. Choosing one in Xcode writes it into the project instead.
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+#include? "Local.xcconfig"

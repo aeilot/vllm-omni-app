@@ -40,6 +40,8 @@ public final class CallModel {
     var notice: String?
 
     private var call: Call?
+    /// Why the app hung up on its own.
+    private var reasonForHangingUp: String?
     private let connect: (Backend, String?) throws -> Call
 
     public convenience init() {
@@ -56,6 +58,9 @@ public final class CallModel {
         if case .live = phase { true } else { false }
     }
 
+    /// Whether a call is being made or held, and may cost money.
+    var isInCall: Bool { call != nil }
+
     /// Whether the model is audible right now. Read it as often as needed.
     var isModelSpeaking: Bool { call?.audio.isPlaying ?? false }
     var microphoneLevel: Float { isMuted ? 0 : call?.audio.microphoneLevel ?? 0 }
@@ -67,6 +72,7 @@ public final class CallModel {
         self.backend = backend
         lines = []
         notice = nil
+        reasonForHangingUp = nil
         isMuted = false
         textUnavailable = nil
         do {
@@ -80,7 +86,9 @@ public final class CallModel {
         }
     }
 
-    func hangUp() {
+    /// Pass a reason if it was not the user who asked for it.
+    func hangUp(because reason: String? = nil) {
+        reasonForHangingUp = reason
         call?.conversation.close()
     }
 
@@ -153,7 +161,7 @@ public final class CallModel {
         case .serverProblem(let error):
             notice = "The server reported a problem: \(error.message)"
         case .ended(let end):
-            notice = explain(end)
+            notice = explain(end) ?? reasonForHangingUp
         case .textAccepted, .irregularity, .play, .finish, .stop, .decode:
             break
         }

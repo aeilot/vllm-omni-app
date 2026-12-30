@@ -49,7 +49,11 @@ struct SetupView: View {
     var keys = KeyStore()
 
     @AppStorage("backend") private var choice = BackendChoice.fish
-    @AppStorage("serverAddress") private var address = "ws://localhost:8099"
+    #if os(macOS)
+        @AppStorage("serverAddress") private var address = "ws://localhost:8099"
+    #else
+        @AppStorage("serverAddress") private var address = ""
+    #endif
     @State private var newKey = ""
     @State private var hasKey = false
 
@@ -72,11 +76,16 @@ struct SetupView: View {
                 } else {
                     TextField("Server", text: $address, prompt: Text("wss://example.com"))
                         .autocorrectionDisabled()
+                        #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                        #endif
                 }
             } footer: {
                 Text(footer)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    // A footer is already dimmed on iOS, and this must be read.
+                    .foregroundStyle(Color.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -113,7 +122,7 @@ struct SetupView: View {
                 }
             }
         } else {
-            SecureField("API key", text: $newKey, prompt: Text("Paste your key"))
+            SecureField("API key", text: $newKey, prompt: Text("Paste your API key"))
         }
     }
 
