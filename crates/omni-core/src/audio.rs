@@ -8,7 +8,8 @@ pub struct Pcm {
 }
 
 impl Pcm {
-    pub(crate) fn from_le_bytes(bytes: &[u8], sample_rate: u32) -> Self {
+    /// Reads little-endian samples. A trailing half sample is dropped.
+    pub fn from_le_bytes(bytes: &[u8], sample_rate: u32) -> Self {
         let (pairs, _) = bytes.as_chunks::<2>();
         let samples = pairs.iter().map(|pair| i16::from_le_bytes(*pair)).collect();
         Self {
@@ -17,7 +18,7 @@ impl Pcm {
         }
     }
 
-    pub(crate) fn to_le_bytes(&self) -> Vec<u8> {
+    pub fn to_le_bytes(&self) -> Vec<u8> {
         self.samples.iter().flat_map(|s| s.to_le_bytes()).collect()
     }
 }

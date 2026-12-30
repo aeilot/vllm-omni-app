@@ -2,7 +2,7 @@
 
 mod support;
 
-use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad, SessionConfig};
+use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad, SessionConfig, TextUnavailable};
 use omni_core::{Disconnect, End, Endpoint, Input, Phase, Session};
 use serde_json::{Value, json};
 use support::*;
@@ -78,7 +78,7 @@ fn input_waits_until_the_server_accepts_the_session() {
     // Later updates do not announce readiness again.
     replay.server(updated());
     replay.server(updated());
-    assert_eq!(replay.ready, 1);
+    assert_eq!(replay.ready, [Err(TextUnavailable::Unverified)]);
     replay.input(Input::Captured(pcm(1)));
     replay.input(Input::Heartbeat);
     assert_eq!(

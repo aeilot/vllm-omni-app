@@ -1,0 +1,4 @@
+[bindings.swift]
+module_name = "OmniCore"
+ffi_module_name = "OmniCoreFFI"
+generate_immutable_records = true

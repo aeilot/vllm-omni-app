@@ -26,3 +26,21 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - run: apple/build-core.sh
+      - run: swift test
+        working-directory: apple
+      - name: Test on an iPhone simulator
+        working-directory: apple
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme OmniCore -destination "id=$device" -quiet

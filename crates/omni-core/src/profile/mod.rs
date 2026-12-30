@@ -98,6 +98,12 @@ pub trait Profile {
         None
     }
 
+    /// Whether the server needs audio at all times to notice that the user has
+    /// finished. Muting then uploads silence instead of nothing.
+    fn needs_continuous_audio(&self) -> bool {
+        false
+    }
+
     /// How often to acknowledge audio while it plays. `None` acknowledges only
     /// when a queue ends.
     fn ack_interval_ms(&self) -> Option<u64> {

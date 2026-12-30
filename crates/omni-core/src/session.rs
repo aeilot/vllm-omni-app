@@ -16,7 +16,8 @@ pub enum Input {
     Heartbeat,
     /// The user ended the conversation.
     Close,
-    /// Microphone audio at the profile's input sample rate.
+    /// Microphone audio at the profile's input sample rate. Keep it coming
+    /// while muted, since some servers need silence in its place.
     Captured(Pcm),
     SetMuted(bool),
     /// Typed input. It interrupts any pending reply first. Set `reply` to have
@@ -47,8 +48,11 @@ pub enum Input {
 /// Work for the host, to be carried out in the order returned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
-    /// The server accepted the session. Input is possible from here on.
-    Ready,
+    /// The server accepted the session. Input is possible from here on, except
+    /// for text if `text_input` says why not.
+    Ready {
+        text_input: Result<(), TextUnavailable>,
+    },
     /// The session is over and the socket can be closed. Always the last output.
     Ended(End),
     /// The server refused one operation. The conversation continues.
@@ -268,7 +272,9 @@ impl Session {
             Action::Ready => {
                 if self.phase == Phase::Connecting {
                     self.phase = Phase::Ready;
-                    out.push(Output::Ready);
+                    out.push(Output::Ready {
+                        text_input: self.text_input(),
+                    });
                 }
             }
             // Before the session opens, no error leaves anything to continue.
@@ -398,7 +404,9 @@ impl Session {
     }
 
     fn capture(&mut self, pcm: &Pcm, out: &mut Vec<Output>) {
-        if !self.microphone_upload_enabled() || pcm.samples.is_empty() {
+        let silenced = self.muted && self.profile.needs_continuous_audio();
+        let uploads = self.microphone_upload_enabled() || silenced;
+        if self.phase != Phase::Ready || !uploads || pcm.samples.is_empty() {
             return;
         }
         let expected = self.profile.input_sample_rate();
@@ -412,6 +420,14 @@ impl Session {
         if let Some(unit) = self.profile.input_unit_samples() {
             self.partial_unit = (self.partial_unit + pcm.samples.len()) % unit;
         }
-        out.push(Output::Send(self.profile.append_audio(pcm)));
+        let event = if silenced {
+            self.profile.append_audio(&Pcm {
+                samples: vec![0; pcm.samples.len()],
+                sample_rate: expected,
+            })
+        } else {
+            self.profile.append_audio(pcm)
+        };
+        out.push(Output::Send(event));
     }
 }
