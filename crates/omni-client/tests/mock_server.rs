@@ -2,7 +2,7 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use futures_util::{SinkExt, StreamExt};
-use omni_client::{Timing, run};
+use omni_client::{Timing, Trace, run};
 use omni_core::profile::{FishRealtime, MiniCpmNative, Profile, Qwen3Vad};
 use omni_core::{Disconnect, End, Endpoint, Input, Output, Pcm, Rendered};
 use serde_json::{Value, json};
@@ -32,6 +32,7 @@ fn patient() -> Timing {
 struct App {
     inputs: mpsc::UnboundedSender<Input>,
     outputs: mpsc::UnboundedReceiver<Output>,
+    trace: Arc<Mutex<Trace>>,
 }
 
 impl App {
@@ -39,10 +40,26 @@ impl App {
         let endpoint = Endpoint::parse(&format!("{scheme}://localhost:{port}")).unwrap();
         let (inputs, input_queue) = mpsc::unbounded_channel();
         let (output_queue, outputs) = mpsc::unbounded_channel();
-        tokio::spawn(
-            async move { run(&endpoint, None, profile, t, input_queue, output_queue).await },
-        );
-        Self { inputs, outputs }
+        let trace = Arc::new(Mutex::new(Trace::new()));
+        let recorder = trace.clone();
+        tokio::spawn(async move {
+            let trace = Some(&*recorder);
+            run(
+                &endpoint,
+                None,
+                profile,
+                t,
+                input_queue,
+                output_queue,
+                trace,
+            )
+            .await
+        });
+        Self {
+            inputs,
+            outputs,
+            trace,
+        }
     }
 
     fn send(&self, input: Input) {
@@ -186,6 +203,80 @@ async fn carries_an_interruption_to_the_player_and_back() {
         (&ack["response_id"], &ack["played_ms"]),
         (&json!("old"), &json!(5))
     );
+}
+
+/// Everything the server or the user puts in contains "secret".
+#[tokio::test]
+async fn a_trace_has_the_timing_and_nothing_else() {
+    let (mut app, mut server) = connected(MiniCpmNative::default(), patient()).await;
+    server.send(audio("secret-id")).await;
+    server
+        .send(json!({"type": "response.output_audio_transcript.delta",
+            "response_id": "secret-id", "delta": "secret words"}))
+        .await;
+    let Output::Play { id, .. } = app.next().await else {
+        panic!("expected audio");
+    };
+    let rendered = |frames| Rendered {
+        frames,
+        sample_rate: 24_000,
+    };
+    for frames in [0, 480, 960] {
+        app.send(Input::PlaybackProgress {
+            id: id.clone(),
+            rendered: rendered(frames),
+        });
+    }
+    app.send(Input::Text {
+        text: "secret question".into(),
+        reply: true,
+    });
+    while app.next().await != (Output::Stop { id: id.clone() }) {}
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    app.send(Input::PlaybackEnded {
+        id,
+        rendered: rendered(1200),
+    });
+    server
+        .send(json!({"type": "error", "error": {
+            "code": "a secret sentence", "message": "secret message"}}))
+        .await;
+    while !matches!(app.next().await, Output::ServerError(_)) {}
+    server
+        .send(json!({"type": "session.closed", "reason": "secret reason"}))
+        .await;
+    let trace = app.trace.clone();
+    app.end().await;
+
+    let trace = trace.lock().unwrap();
+    let text = serde_json::to_string(trace.events()).unwrap();
+    assert!(!text.contains("secret"), "{text}");
+    assert!(!text.contains("localhost"), "{text}");
+    let names: Vec<_> = trace.events().iter().map(|e| &e["event"]).collect();
+    assert_eq!(
+        names,
+        [
+            "connected",
+            "ready",
+            "audio",
+            "playback_started",
+            "text_sent",
+            "stopped",
+            "reply_interrupted",
+            "playback_ended",
+            "server_error",
+            "ended",
+        ]
+    );
+    let ended = &trace.events()[7];
+    assert_eq!(
+        (&ended["reply"], &ended["heard_ms"]),
+        (&json!("r1"), &json!(50))
+    );
+    let took = ended["queue_clear_ms"].as_f64().unwrap();
+    assert!((30.0..5000.0).contains(&took), "{took}");
+    assert_eq!(trace.events()[8]["code"], "unrecognized");
+    assert_eq!(trace.events()[9]["cause"], "closed_by_server");
 }
 
 #[tokio::test]

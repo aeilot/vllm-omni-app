@@ -894,6 +894,7 @@ version = "0.0.0"
 dependencies = [
  "omni-client",
  "omni-core",
+ "serde_json",
  "tokio",
  "uniffi",
 ]

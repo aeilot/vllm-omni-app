@@ -113,6 +113,8 @@ async fn hold_conversation(options: &Options) -> Result<bool, String> {
             Timing::default(),
             input_queue,
             output_queue,
+            // It keeps its own, with what the scripted user says and when.
+            None,
         ),
         converse(inputs, outputs, &speech, options.limit),
     );

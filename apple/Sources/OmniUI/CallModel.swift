@@ -36,6 +36,8 @@ public final class CallModel {
     /// Why text cannot be typed, once the call is live.
     private(set) var textUnavailable: TextUnavailable?
     private(set) var isMuted = false
+    /// The timing of the last call, once it is over. It has nothing that was said.
+    private(set) var trace: CallTrace?
     /// Something the user should know, in a sentence.
     var notice: String?
 
@@ -71,6 +73,7 @@ public final class CallModel {
         guard phase == .idle || phase == .ended else { return }
         self.backend = backend
         lines = []
+        trace = nil
         notice = nil
         reasonForHangingUp = nil
         isMuted = false
@@ -116,6 +119,7 @@ public final class CallModel {
         guard phase == .ended else { return }
         phase = .idle
         lines = []
+        trace = nil
         notice = nil
     }
 
@@ -133,6 +137,7 @@ public final class CallModel {
         for index in lines.indices where lines[index].kind == .speaking {
             lines[index].kind = .interrupted
         }
+        if isLive { trace = await CallTrace(of: call, with: backend) }
         self.call = nil
         // A call that never began has nothing to look back on.
         phase = isLive ? .ended : .idle
@@ -176,7 +181,7 @@ extension CallModel {
     /// A fixed state for previews. Nothing is connected.
     static func sample(
         _ phase: Phase, backend: Backend = .fishRealtime, lines: [Line] = [],
-        textUnavailable: TextUnavailable? = nil, notice: String? = nil
+        textUnavailable: TextUnavailable? = nil, notice: String? = nil, trace: CallTrace? = nil
     ) -> CallModel {
         let model = CallModel()
         model.phase = phase
@@ -184,6 +189,7 @@ extension CallModel {
         model.lines = lines
         model.textUnavailable = textUnavailable
         model.notice = notice
+        model.trace = trace
         return model
     }
 }

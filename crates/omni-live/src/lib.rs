@@ -4,7 +4,6 @@
 mod conversation;
 mod player;
 mod speech;
-mod trace;
 
 pub use conversation::{Report, Verdict, converse};
 pub use speech::Speech;

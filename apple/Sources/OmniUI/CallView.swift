@@ -4,6 +4,7 @@ import SwiftUI
 struct CallView: View {
     @Bindable var model: CallModel
     @State private var draft = ""
+    @State private var isSavingTrace = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,16 +16,38 @@ struct CallView: View {
                     NoticeView(text: notice) { model.notice = nil }
                 }
                 if model.phase == .ended {
-                    Button("New Call") { model.dismiss() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
+                    ending
                 } else {
                     composer
                     controls
                 }
             }
             .padding(16)
+        }
+    }
+
+    private var ending: some View {
+        VStack(spacing: 10) {
+            Button("New Call") { model.dismiss() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+            if let trace = model.trace {
+                Button("Save Trace…") { isSavingTrace = true }
+                    .fileExporter(
+                        isPresented: $isSavingTrace, document: trace, contentType: .json,
+                        defaultFilename: trace.fileName
+                    ) { result in
+                        if case .failure(let error) = result {
+                            model.notice =
+                                "The trace could not be saved. \(error.localizedDescription)"
+                        }
+                    }
+                Text("When things happened in this call, without anything that was said.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
 

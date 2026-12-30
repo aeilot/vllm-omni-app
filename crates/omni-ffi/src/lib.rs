@@ -7,10 +7,10 @@ mod types;
 
 pub use types::{AudioBatch, Backend, Event, Options};
 
-use omni_client::{ApiKey, Timing, run};
+use omni_client::{ApiKey, Timing, Trace, run};
 use omni_core::profile::{FishRealtime, MiniCpmNative, Profile, Qwen3Vad, SessionConfig};
 use omni_core::{ChunkId, Endpoint, Input, Output, PlaybackId, Rendered};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use tokio::runtime::Builder;
 use tokio::sync::{Mutex, mpsc};
 
@@ -65,6 +65,7 @@ pub struct Conversation {
     input_sample_rate: u32,
     inputs: mpsc::UnboundedSender<Input>,
     events: Mutex<mpsc::UnboundedReceiver<Output>>,
+    trace: Arc<std::sync::Mutex<Trace>>,
 }
 
 #[uniffi::export]
@@ -166,6 +167,14 @@ impl Conversation {
         self.send(Input::PlaybackEnded { id, rendered });
     }
 
+    /// The timing of the conversation so far, as a JSON array of events. It has
+    /// numbers and fixed names only: nothing that was said, no key, no address,
+    /// and `r1`, `r2` and so on in place of the server's IDs.
+    pub fn trace(&self) -> String {
+        let trace = self.trace.lock().unwrap_or_else(PoisonError::into_inner);
+        serde_json::Value::from(trace.events()).to_string()
+    }
+
     /// Ends the conversation. `Event::Ended` follows.
     pub fn close(&self) {
         self.send(Input::Close);
@@ -185,11 +194,14 @@ impl Conversation {
             .map_err(|_| StartError::InvalidApiKey)?;
         let (inputs, input_queue) = mpsc::unbounded_channel();
         let (output_queue, events) = mpsc::unbounded_channel();
+        let trace = Arc::new(std::sync::Mutex::new(Trace::new()));
+        let recorder = trace.clone();
         let conversation = Self {
             address: endpoint.to_string(),
             input_sample_rate: profile.input_sample_rate(),
             inputs,
             events: Mutex::new(events),
+            trace,
         };
         let runtime = Builder::new_current_thread()
             .enable_all()
@@ -206,6 +218,7 @@ impl Conversation {
                     Timing::default(),
                     input_queue,
                     output_queue,
+                    Some(&recorder),
                 ));
             })
             .map_err(|_| StartError::OutOfResources)?;

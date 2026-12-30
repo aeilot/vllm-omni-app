@@ -1,8 +1,8 @@
 use crate::Speech;
 use crate::player::{Player, TICKS};
 use crate::speech::Microphone;
-use crate::trace::Trace;
-use omni_core::{Anomaly, End, Input, Output, Pcm, Rendered};
+use omni_client::Trace;
+use omni_core::{End, Input, Output, Pcm, Rendered};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -439,15 +439,7 @@ impl Call {
                 self.trace.record("text_rejected", json!({}));
                 self.text_refused = Some(Verdict::Unsupported(reason));
             }
-            Output::Anomaly(anomaly) => {
-                let kind = match anomaly {
-                    Anomaly::UnidentifiedAudio { .. } => "unidentified_audio",
-                    Anomaly::AudioAfterEnd { .. } => "audio_after_end",
-                    Anomaly::UndecodableAudio { .. } => "undecodable_audio",
-                    Anomaly::CaptureRateMismatch { .. } => "capture_rate_mismatch",
-                };
-                self.trace.record("anomaly", json!({"kind": kind}));
-            }
+            Output::Anomaly(anomaly) => self.trace.record_anomaly(&anomaly),
             Output::Decode { id, .. } => self.send(Input::Decoded { id, pcm: None }),
             Output::Send(_) => {} // Handled before it gets here.
         }
