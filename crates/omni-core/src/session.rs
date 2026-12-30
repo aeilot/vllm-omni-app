@@ -1,7 +1,7 @@
 use crate::Endpoint;
 use crate::audio::{Pcm, Rendered};
 use crate::playback::{ChunkId, NowPlaying, Playback, PlaybackId};
-use crate::profile::{Action, Profile, ServerError, TextUnavailable};
+use crate::profile::{Action, Profile, ServerError, TextEncoder, TextUnavailable};
 use serde_json::Value;
 use url::Url;
 
@@ -76,6 +76,12 @@ pub enum Output {
     Stop {
         id: PlaybackId,
     },
+    /// Words of a reply, in order. They can run ahead of what was heard, and an
+    /// interrupted reply gets no more of them.
+    ReplyText {
+        response_id: String,
+        text: String,
+    },
     /// Generation and playback are both over. Sent at most once per reply, and
     /// never for an interrupted one.
     ReplyCompleted {
@@ -84,6 +90,9 @@ pub enum Output {
     ReplyInterrupted {
         response_id: String,
     },
+    /// The server confirmed that typed text joined this conversation. Not every
+    /// backend does.
+    TextAccepted,
     /// The text was not sent, and nothing was interrupted.
     TextRejected(TextUnavailable),
     Anomaly(Anomaly),
@@ -188,7 +197,15 @@ impl Session {
 
     /// Whether the text composer can be used, or why not.
     pub fn text_input(&self) -> Result<(), TextUnavailable> {
-        self.profile.text_input().map(drop)
+        self.text_encoder().map(drop)
+    }
+
+    fn text_encoder(&self) -> Result<TextEncoder, TextUnavailable> {
+        let encode = self.profile.text_input()?;
+        if self.phase != Phase::Ready {
+            return Err(TextUnavailable::NotReady);
+        }
+        Ok(encode)
     }
 
     pub fn now_playing(&self) -> Option<NowPlaying> {
@@ -210,7 +227,7 @@ impl Session {
             Input::Disconnected(cause) => self.end(End::Disconnected(cause), &mut out),
             Input::Heartbeat => {
                 if self.phase == Phase::Ready {
-                    out.push(Output::Send(self.profile.heartbeat()));
+                    out.extend(self.profile.heartbeat().map(Output::Send));
                 }
             }
             Input::Close => self.close(&mut out),
@@ -228,7 +245,7 @@ impl Session {
                 let interval = self.profile.ack_interval_ms();
                 if let Some(played_ms) = self.playback.progress(&id, rendered, interval) {
                     let ack = self.profile.playback_ack(&id.response_id, played_ms);
-                    out.push(Output::Send(ack));
+                    out.extend(ack.map(Output::Send));
                 }
             }
             Input::PlaybackEnded { id, rendered } => {
@@ -236,7 +253,7 @@ impl Session {
                 let played_ms = rendered.as_millis();
                 if acknowledge && played_ms > 0 && self.phase == Phase::Ready {
                     let ack = self.profile.playback_ack(&id.response_id, played_ms);
-                    out.push(Output::Send(ack));
+                    out.extend(ack.map(Output::Send));
                 }
             }
         }
@@ -277,6 +294,18 @@ impl Session {
                     self.playback.push_audio(&id, audio, out);
                 }
             }
+            Action::ReplyText { response_id, text } => {
+                if let Some(id) = self.resolve(response_id) {
+                    self.playback.open(&id);
+                    if self.playback.is_open(&id) && !text.is_empty() {
+                        out.push(Output::ReplyText {
+                            response_id: id,
+                            text,
+                        });
+                    }
+                }
+            }
+            Action::TextAccepted => out.push(Output::TextAccepted),
             Action::ReplyAudioEnded { response_id } => {
                 if let Some(id) = self.resolve(response_id) {
                     self.playback.end_audio(&id, out);
@@ -298,9 +327,12 @@ impl Session {
     fn close(&mut self, out: &mut Vec<Output>) {
         match self.phase {
             Phase::Ready => {
+                let Some(request) = self.profile.close_session() else {
+                    return self.end(End::ClosedByUser, out);
+                };
                 self.playback.interrupt_all(out);
                 self.phase = Phase::Closing;
-                out.push(Output::Send(self.profile.close_session()));
+                out.push(Output::Send(request));
             }
             Phase::Connecting => self.end(End::ClosedByUser, out),
             Phase::Closing | Phase::Ended => {}
@@ -327,19 +359,17 @@ impl Session {
         let Some(newest) = self.playback.latest_open().map(str::to_owned) else {
             return;
         };
+        let generated = self.playback.is_generated(&newest);
         self.playback.interrupt_all(out);
-        out.push(Output::Send(self.profile.clear_output(&newest)));
+        let request = self.profile.stop_reply(&newest, generated);
+        out.extend(request.map(Output::Send));
     }
 
     fn send_text(&mut self, text: &str, reply: bool, out: &mut Vec<Output>) {
         if text.trim().is_empty() {
             return;
         }
-        let encode = match self.profile.text_input() {
-            Ok(_) if self.phase != Phase::Ready => {
-                out.push(Output::TextRejected(TextUnavailable::NotReady));
-                return;
-            }
+        let encode = match self.text_encoder() {
             Ok(encode) => encode,
             Err(reason) => {
                 out.push(Output::TextRejected(reason));
@@ -347,7 +377,7 @@ impl Session {
             }
         };
         self.interrupt_by_user(out);
-        out.push(Output::Send(encode(text, reply)));
+        out.extend(encode(text, reply).into_iter().map(Output::Send));
     }
 
     /// Completes a partial input unit with silence when the user mutes. The

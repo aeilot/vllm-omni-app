@@ -3,7 +3,10 @@
 //! The session makes every decision. This crate only owns what a deterministic
 //! replay cannot: the socket, TLS and time.
 
+mod api_key;
 mod socket;
+
+pub use api_key::{ApiKey, InvalidApiKey};
 
 use futures_util::{FutureExt, SinkExt, StreamExt, future::FusedFuture};
 use omni_core::profile::Profile;
@@ -45,8 +48,12 @@ impl Default for Timing {
 /// `inputs`, and carries out `outputs` in order. The last one is always
 /// [`Output::Ended`]. [`Output::Send`] is handled here and never reaches the
 /// host. Dropping the `inputs` sender closes the session.
+///
+/// An `api_key` is sent to `endpoint` and nowhere else, and only if the
+/// connection is encrypted.
 pub async fn run(
     endpoint: &Endpoint,
+    api_key: Option<ApiKey>,
     profile: impl Profile + Send + 'static,
     timing: Timing,
     mut inputs: mpsc::UnboundedReceiver<Input>,
@@ -62,7 +69,7 @@ pub async fn run(
     };
     let mut deadline = pin!(sleep(timing.handshake));
 
-    let mut connecting = pin!(socket::connect(&url));
+    let mut connecting = pin!(socket::connect(&url, api_key.as_ref()));
     let socket = loop {
         let input = tokio::select! {
             result = &mut connecting => match result {

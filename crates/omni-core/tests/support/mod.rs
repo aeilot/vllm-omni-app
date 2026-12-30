@@ -4,7 +4,7 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use omni_core::profile::ServerError;
-use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad, TextUnavailable};
+use omni_core::profile::{FishRealtime, MiniCpmNative, Profile, Qwen3Vad, TextUnavailable};
 use omni_core::{Anomaly, ChunkId, End, Input, Output, Pcm, PlaybackId, Rendered, Session};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -134,6 +134,8 @@ pub struct Replay {
     pub decodes: Vec<ChunkId>,
     pub completed: Vec<String>,
     pub interrupted: Vec<String>,
+    pub text: Vec<(String, String)>,
+    pub accepted: usize,
     pub anomalies: Vec<Anomaly>,
     pub rejected: Vec<TextUnavailable>,
     pub ready: usize,
@@ -153,6 +155,8 @@ impl Replay {
             decodes: Vec::new(),
             completed: Vec::new(),
             interrupted: Vec::new(),
+            text: Vec::new(),
+            accepted: 0,
             anomalies: Vec::new(),
             rejected: Vec::new(),
             ready: 0,
@@ -161,6 +165,13 @@ impl Replay {
             hold_reports: false,
             player: Player::default(),
         }
+    }
+
+    pub fn fish() -> Self {
+        let mut replay = Self::new(FishRealtime::default());
+        replay.server(json!({"type": "session.created", "session": {}}));
+        replay.server(json!({"type": "session.updated", "session": {}}));
+        replay
     }
 
     pub fn minicpm() -> Self {
@@ -208,6 +219,8 @@ impl Replay {
                 Output::Play { id, pcm } => self.player.play(id, pcm),
                 Output::Finish { id } => self.player.finish(id),
                 Output::Stop { id } => self.player.stop(id),
+                Output::ReplyText { response_id, text } => self.text.push((response_id, text)),
+                Output::TextAccepted => self.accepted += 1,
                 Output::ReplyCompleted { response_id } => self.completed.push(response_id),
                 Output::ReplyInterrupted { response_id } => self.interrupted.push(response_id),
                 Output::TextRejected(reason) => self.rejected.push(reason),

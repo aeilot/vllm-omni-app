@@ -105,12 +105,12 @@ impl Profile for MiniCpmNative {
     }
 }
 
-fn append_text(text: &str, reply: bool) -> Value {
+fn append_text(text: &str, reply: bool) -> Vec<Value> {
     let mut event = json!({"type": "input.text.append", "text": text});
     if !reply {
         event["force_listen"] = json!(true);
     }
-    event
+    vec![event]
 }
 
 #[cfg(test)]

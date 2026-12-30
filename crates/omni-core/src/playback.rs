@@ -80,6 +80,16 @@ impl Playback {
         self.replies.back().map(|r| r.id.response_id.as_str())
     }
 
+    pub fn is_open(&self, response_id: &str) -> bool {
+        self.position(response_id).is_some()
+    }
+
+    /// Whether the server finished generating this open reply.
+    pub fn is_generated(&self, response_id: &str) -> bool {
+        self.position(response_id)
+            .is_some_and(|index| self.replies[index].generated)
+    }
+
     pub fn now_playing(&self) -> Option<NowPlaying> {
         self.replies
             .iter()

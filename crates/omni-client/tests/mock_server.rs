@@ -3,7 +3,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use futures_util::{SinkExt, StreamExt};
 use omni_client::{Timing, run};
-use omni_core::profile::{MiniCpmNative, Profile, Qwen3Vad};
+use omni_core::profile::{FishRealtime, MiniCpmNative, Profile, Qwen3Vad};
 use omni_core::{Disconnect, End, Endpoint, Input, Output, Pcm, Rendered};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -39,7 +39,9 @@ impl App {
         let endpoint = Endpoint::parse(&format!("{scheme}://localhost:{port}")).unwrap();
         let (inputs, input_queue) = mpsc::unbounded_channel();
         let (output_queue, outputs) = mpsc::unbounded_channel();
-        tokio::spawn(async move { run(&endpoint, profile, t, input_queue, output_queue).await });
+        tokio::spawn(
+            async move { run(&endpoint, None, profile, t, input_queue, output_queue).await },
+        );
         Self { inputs, outputs }
     }
 
@@ -199,6 +201,21 @@ async fn closing_waits_for_the_server_then_closes_the_socket() {
         "{goodbye:?}"
     );
     assert_eq!(app.end().await, End::ClosedByUser);
+}
+
+/// A hosted session is billed until its socket closes.
+#[tokio::test]
+async fn a_backend_without_a_close_event_is_hung_up_on_at_once() {
+    let (app, mut server) = connected(FishRealtime::default(), patient()).await;
+    let started = Instant::now();
+    app.send(Input::Close);
+    let goodbye = timeout(PATIENCE, server.socket.next()).await.unwrap();
+    assert!(
+        matches!(goodbye, Some(Ok(Message::Close(_)))),
+        "{goodbye:?}"
+    );
+    assert_eq!(app.end().await, End::ClosedByUser);
+    assert!(started.elapsed() < PATIENCE / 2);
 }
 
 #[tokio::test]
