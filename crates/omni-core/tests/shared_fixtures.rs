@@ -10,6 +10,13 @@ fn frames(step: &Value) -> usize {
     step["frames"].as_u64().expect("a frame count") as usize
 }
 
+/// The Web UI's player renders 128 frames at a time, so a fixture has to as well.
+fn whole_blocks(step: &Value) -> usize {
+    let frames = frames(step);
+    assert!(frames > 0 && frames.is_multiple_of(128), "{step}");
+    frames
+}
+
 fn run(fixture: &Value, variant: &Value) -> Replay {
     let name = variant["name"].as_str().expect("a variant name");
     assert_eq!(
@@ -20,7 +27,9 @@ fn run(fixture: &Value, variant: &Value) -> Replay {
     let mut replay = Replay::qwen();
     let mut rendered = 0;
 
-    for step in fixture["steps"].as_array().expect("steps") {
+    let steps = fixture["steps"].as_array().expect("steps");
+    assert!(!steps.is_empty());
+    for step in steps {
         match step["do"].as_str().expect("a step") {
             "receive" => replay.server(step["event"].clone()),
             "receive_audio" => {
@@ -33,15 +42,16 @@ fn run(fixture: &Value, variant: &Value) -> Replay {
                 }
             }
             "render" => {
-                let output = replay.render(frames(step));
+                let output = replay.render(whole_blocks(step));
                 assert!(output.iter().all(|sample| *sample != 0), "{name}: {step}");
                 rendered += output.len();
             }
             "render_silence" => {
-                let output = replay.render(frames(step));
+                let output = replay.render(whole_blocks(step));
                 assert!(output.iter().all(|sample| *sample == 0), "{name}: {step}");
             }
             "expect" => {
+                assert!(step.as_object().unwrap().len() > 1, "nothing to expect");
                 let acks: Vec<_> = replay
                     .acks()
                     .into_iter()
