@@ -20,11 +20,11 @@ pub fn pcm(level: i16) -> Pcm {
 }
 
 pub fn audio(response_id: &str, level: i16) -> Value {
-    let bytes: Vec<u8> = pcm(level)
-        .samples
-        .iter()
-        .flat_map(|s| s.to_le_bytes())
-        .collect();
+    audio_frames(response_id, level, RATE as usize)
+}
+
+pub fn audio_frames(response_id: &str, level: i16, frames: usize) -> Value {
+    let bytes = level.to_le_bytes().repeat(frames);
     json!({
         "type": "response.output_audio.delta",
         "response_id": response_id,
