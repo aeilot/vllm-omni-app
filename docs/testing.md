@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. One conversation has passed on a Mac with the command-line tool. The Mac app has held a short call, but its test conversation is not recorded yet. Nothing has run on an iPhone.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. The conversation has passed on a Mac with the command-line tool and with the app. Nothing has run on an iPhone.
 
 ## 1. Replay session events in Rust
 
@@ -99,12 +99,13 @@ Start a fresh session for each row. Confirm that one spoken request and reply wo
 3. Type “Change my destination to Osaka.”
 4. Ask aloud “Where am I going, and how am I getting there?”
 
-Hosted runs come first. The self-hosted rows match the RFC. The first two rows are from 29 December 2026. A second run of the command-line row left playback unverified, because the model apologized for more than five seconds after “Stop.”
+Hosted runs come first. The self-hosted rows match the RFC. The first three rows are from 29 December 2026. A second run of the command-line row left playback unverified, because the model apologized for more than five seconds after “Stop.”
 
 | Device | Backend | Playback | Session | Recall | Redacted trace |
 | --- | --- | --- | --- | --- | --- |
 | Command line, synthetic speech | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
 | Mac, `omni-talk` | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
+| Mac app | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | iPhone | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |
