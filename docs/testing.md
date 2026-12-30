@@ -73,6 +73,7 @@ Run them with `apple/build-core.sh` and `swift test --package-path apple`. CI al
 - An interruption over a local server silences the speaker, and the acknowledgement matches what was rendered.
 - A reply waits for its cushion, a short one plays once it is complete, and one that runs dry builds the cushion up again.
 - Captured audio arrives at the rate the backend asked for.
+- The trace of an interrupted reply says how much was heard and how fast the queue was cleared.
 
 Echo cancellation and real devices need a person. Echo cancellation made the recording 28 dB quieter on a MacBook Air, and in two calls the model never interrupted itself. On a Mac, this plays a recording and measures how much of it the microphone picks up. It sends and saves nothing.
 
@@ -129,5 +130,18 @@ Mark unavailable operations **unsupported** and explain which step was blocked. 
 ## 5. Report timing and evidence
 
 Record the device model, OS version, server revision or hosted model name, profile settings and playback buffer size for each run. Attach one redacted trace per row with event times and pseudonymous identifiers. Exclude credentials, message contents and media.
+
+The app offers to save such a trace when a call ends. It stays on the device unless someone shares the file. Traces from the app have these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `at_ms` | Milliseconds since the app started connecting. |
+| `stopped` | The core received an interruption and told the player to stop. |
+| `queue_clear_ms` | Time from `stopped` until the player had dropped its queue. |
+| `heard_ms` | How much of a reply the player handed to the device. |
+| `output_latency_ms` | The system's own estimate of the delay between the device and the ear, read when the call ends. |
+| `buffer_ms`, `ran_dry` | Audio collected before a reply starts, and how often a reply ran out of it. |
+
+`queue_clear_ms` is not the rendered latency. The device still plays what it already holds, for about `output_latency_ms`. Their sum is an estimate, and a measurement needs a recording of the speaker. A trace also cannot show how long the server took to notice that the user spoke, because it does not record the user's voice.
 
 Measure interruption latency from receipt of the interruption signal to the last rendered sample of the old reply. If only the queue-clear time is observable, label it separately and leave rendered latency unverified. Count playback underruns as well. Smaller buffers may shorten audible interruptions while causing more underruns. Where possible, compare both measures with the Web UI on the same device and server revision.

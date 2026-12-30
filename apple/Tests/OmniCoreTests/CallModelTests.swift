@@ -69,6 +69,41 @@ struct CallModelTests {
         #expect(model.lines.isEmpty)
     }
 
+    @Test func aTraceSaysWhenButNotWhat() async throws {
+        let (server, peer) = try await openQwen()
+        defer { withExtendedLifetime(server) {} }
+        try await peer.send(["type": "response.created", "response": ["id": "secret-id"]])
+        try await peer.send(words("secret-id", "secret words"))
+        try await until { !model.lines.isEmpty }
+        try await peer.send(["type": "input_audio_buffer.speech_started"])
+        try await until { model.lines.first?.kind == .interrupted }
+        #expect(model.trace == nil, "the call is not over")
+        model.hangUp()
+        await peer.confirmClose()
+        try await until { model.phase == .ended }
+
+        let trace = try #require(model.trace)
+        let text = String(decoding: trace.json, as: UTF8.self)
+        #expect(!text.contains("secret"))
+        #expect(!text.contains("localhost") && !text.contains("127.0.0.1"))
+        #expect(!trace.fileName.contains(":"))
+        let content = try #require(
+            try JSONSerialization.jsonObject(with: trace.json) as? [String: Any])
+        #expect(
+            Set(content.keys) == ["backend", "date", "device", "events", "os", "player"])
+        #expect(content["backend"] as? String == "Qwen3-Omni, vLLM-Omni")
+        let player = try #require(content["player"] as? [String: Any])
+        #expect(player["buffer_ms"] as? Double ?? 0 > 0)
+        #expect(player["output_latency_ms"] != nil)
+        let events = try #require(content["events"] as? [[String: Any]])
+        let names = events.compactMap { $0["event"] as? String }
+        #expect(names == ["connected", "ready", "reply_interrupted", "hang_up", "ended"])
+        #expect(events[2]["reply"] as? String == "r1")
+
+        model.dismiss()
+        #expect(model.trace == nil)
+    }
+
     @Test func hangingUpForTheUserSaysWhy() async throws {
         let (server, peer) = try await openQwen()
         defer { withExtendedLifetime(server) {} }

@@ -152,6 +152,17 @@ struct VoiceAudioTests {
         await peer.confirmClose()
         #expect(await events.next() == .ended(end: .closedByUser))
         try await running.value
+
+        // Only the interrupted reply was stopped, and the trace says how fast.
+        let trace = try #require(
+            try JSONSerialization.jsonObject(with: Data(conversation.trace().utf8))
+                as? [[String: Any]])
+        let ends = trace.filter { $0["event"] as? String == "playback_ended" }
+        #expect(ends.map { $0["reply"] as? String } == ["r1", "r2"])
+        #expect((490...530).contains(ends[0]["heard_ms"] as? Int ?? 0))
+        #expect((0..<1000).contains(ends[0]["queue_clear_ms"] as? Double ?? -1))
+        #expect(ends[1]["queue_clear_ms"] == nil)
+        #expect(await call.audio.outputLatency() != nil)
     }
 
     /// Renders until something is heard. Returns the loudest sample.

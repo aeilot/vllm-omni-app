@@ -5,13 +5,16 @@
 
 mod api_key;
 mod socket;
+mod trace;
 
 pub use api_key::{ApiKey, InvalidApiKey};
+pub use trace::Trace;
 
 use futures_util::{FutureExt, SinkExt, StreamExt, future::FusedFuture};
 use omni_core::profile::Profile;
 use omni_core::{Disconnect, Endpoint, Input, Output, Phase, Session};
 use std::pin::pin;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep, timeout};
@@ -51,6 +54,8 @@ impl Default for Timing {
 ///
 /// An `api_key` is sent to `endpoint` and nowhere else, and only if the
 /// connection is encrypted.
+///
+/// `trace` gets the timing of the conversation, if there is one.
 pub async fn run(
     endpoint: &Endpoint,
     api_key: Option<ApiKey>,
@@ -58,6 +63,7 @@ pub async fn run(
     timing: Timing,
     mut inputs: mpsc::UnboundedReceiver<Input>,
     outputs: mpsc::UnboundedSender<Output>,
+    trace: Option<&Mutex<Trace>>,
 ) {
     let session = Session::new(profile);
     let url = session.url(endpoint);
@@ -66,6 +72,7 @@ pub async fn run(
         session,
         outputs,
         send_queue,
+        trace,
     };
     let mut deadline = pin!(sleep(timing.handshake));
 
@@ -138,20 +145,23 @@ pub async fn run(
     }
 }
 
-struct Driver {
+struct Driver<'a> {
     session: Session,
     outputs: mpsc::UnboundedSender<Output>,
     send_queue: mpsc::Sender<Message>,
+    trace: Option<&'a Mutex<Trace>>,
 }
 
-impl Driver {
+impl Driver<'_> {
     fn phase(&self) -> Phase {
         self.session.phase()
     }
 
     fn feed(&mut self, input: Input) {
         let mut accepted = true;
+        self.record(|trace| trace.input(&input));
         for output in self.session.handle(input) {
+            self.record(|trace| trace.output(&output));
             match output {
                 Output::Send(event) => accepted &= self.send(Message::text(event.to_string())),
                 // A host that stopped listening also drops its input sender.
@@ -160,6 +170,12 @@ impl Driver {
         }
         if !accepted {
             self.feed(Input::Disconnected(Disconnect::Backlogged));
+        }
+    }
+
+    fn record(&self, event: impl FnOnce(&mut Trace)) {
+        if let Some(trace) = self.trace {
+            event(&mut trace.lock().unwrap_or_else(PoisonError::into_inner));
         }
     }
 

@@ -27,7 +27,7 @@ final class PlaybackQueue: Sendable {
     }
 
     let sampleRate: UInt32
-    private let cushion: Int
+    let cushion: Int
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// Holds a reply back until `cushion` frames are there, or all of it is. The

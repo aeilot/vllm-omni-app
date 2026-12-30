@@ -63,6 +63,7 @@ public final class VoiceAudio: @unchecked Sendable {
     private(set) var microphone = MicrophoneBuffer(capacity: 1)
     private var captureResampler: Resampler?
     private var captureRate: UInt32 = 0
+    private var latency: Double?
     private var handlers: Handlers?
     private var pump: (any DispatchSourceTimer)?
     private var observers: [any NSObjectProtocol] = []
@@ -83,6 +84,9 @@ public final class VoiceAudio: @unchecked Sendable {
 
     /// How often a reply ran dry before all of it had arrived.
     public var underruns: Int { speaker.underruns }
+
+    /// Seconds of a reply that are collected before it starts to play.
+    public var cushion: Double { Double(speaker.cushion) / Double(speaker.sampleRate) }
 
     /// How loud the microphone is right now, from 0 to 1. Independent of whether
     /// the model speaks or the conversation is muted.
@@ -130,6 +134,9 @@ public final class VoiceAudio: @unchecked Sendable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             handlers = nil
+            if let engine, engine.isRunning {
+                latency = engine.outputNode.presentationLatency
+            }
             engine?.stop()
             engine = nil
             sink = nil
@@ -140,6 +147,14 @@ public final class VoiceAudio: @unchecked Sendable {
                         false, options: .notifyOthersOnDeactivation)
                 }
             #endif
+        }
+    }
+
+    /// Seconds between handing audio to the device and hearing it, as the system
+    /// estimated it when the audio closed. Waits for a close that is under way.
+    public func outputLatency() async -> Double? {
+        await withCheckedContinuation { done in
+            queue.async { [self] in done.resume(returning: latency) }
         }
     }
 
