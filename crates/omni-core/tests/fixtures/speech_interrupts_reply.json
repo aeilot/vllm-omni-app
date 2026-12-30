@@ -16,12 +16,12 @@
   "steps": [
     { "do": "receive", "event": { "type": "response.created", "response": { "id": "old" } } },
     { "do": "receive_audio", "response_id": "old", "frames": 24000 },
-    { "do": "render", "frames": 128 },
+    { "do": "render", "frames": 256 },
     { "do": "receive_variant_events" },
     {
       "do": "expect",
-      "rendered_frames": 128,
-      "queued_frames": 23872,
+      "rendered_frames": 256,
+      "queued_frames": 23744,
       "acknowledged": [],
       "microphone_open": true
     },
@@ -32,9 +32,9 @@
     { "do": "render_silence", "frames": 128 },
     {
       "do": "expect",
-      "rendered_frames": 128,
+      "rendered_frames": 256,
       "queued_frames": 0,
-      "acknowledged": [{ "response_id": "old", "played_ms": 5 }],
+      "acknowledged": [{ "response_id": "old", "played_ms": 11 }],
       "microphone_open": true
     }
   ]

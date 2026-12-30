@@ -8,7 +8,7 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 
 | Replay case | Expected outcome |
 | --- | --- |
-| Interrupt after rendering 128 frames at 24 kHz with more audio queued | Clear the queue, acknowledge 5 ms for the interrupted response and keep microphone uploads enabled. |
+| Interrupt after rendering 256 frames at 24 kHz with more audio queued | Clear the queue, acknowledge 11 ms for the interrupted response and keep microphone uploads enabled. |
 | Repeat after the server signals generation completion | The player still stops. No old samples resume. |
 | Cancel while a decode is pending, start the next reply, then release the decode | The next reply starts without waiting. The late decode adds no frames. |
 | Deliver old chunks, player callbacks or a cancellation during the next reply | The new queue and its playback progress remain unchanged. |
@@ -16,13 +16,13 @@ Start with the [Qwen Web UI interruption tests](https://github.com/vllm-project/
 | Stop a Fish reply before and after the server finishes it | Playback stops both times. `response.cancel` is sent only the first time, since it could otherwise stop the next reply. |
 | Append MiniCPM text between two parts of a microphone unit | The text can be processed while the partial audio remains buffered. Later audio completes the unit without losing samples. |
 
-These cases are covered by [`shared_fixtures.rs`](../crates/omni-core/tests/shared_fixtures.rs), [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs), [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs) and [`fish.rs`](../crates/omni-core/tests/fish.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. The Fish cases follow the event order in its documentation. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 128 frames at 24 kHz (5.33 ms) count as 5 ms.
+These cases are covered by [`shared_fixtures.rs`](../crates/omni-core/tests/shared_fixtures.rs), [`qwen_interruption.rs`](../crates/omni-core/tests/qwen_interruption.rs), [`minicpm.rs`](../crates/omni-core/tests/minicpm.rs) and [`fish.rs`](../crates/omni-core/tests/fish.rs). Run them with `cargo test`. The MiniCPM text cases check submission order against a small model of the server's rules, not a live server. The Fish cases follow the event order in its documentation. Acknowledged time rounds to the nearest millisecond, as in the Web UI, so 256 frames at 24 kHz (10.67 ms) count as 11 ms.
 
 The MiniCPM suite also ports the [Web UI playback events](https://github.com/vllm-project/vllm-omni/blob/99214dfcfe1a280762f4753ac4cfaa8d80b43e79/tests/examples/test_realtime_web_profiles.cjs#L663-L685). It checks the [profile-specific ordering rules](profiles.md) with both complete and partial audio units.
 
 ### Cases shared with the Web UI
 
-The first two cases in the table come from [one JSON file](../crates/omni-core/tests/fixtures/speech_interrupts_reply.json) that names no language or player. Its [format](../crates/omni-core/tests/fixtures/README.md) keeps rendered frames apart from queued ones, so a client cannot pass by acknowledging audio that nobody heard. The Web UI's own player passed the same file on 30 December 2026 at upstream revision `ac17c85a`. That runner is not part of either repository yet.
+The first two cases in the table come from [one JSON file](../crates/omni-core/tests/fixtures/speech_interrupts_reply.json) that names no language or player. Its [format](../crates/omni-core/tests/fixtures/README.md) keeps rendered frames apart from queued ones, so a client cannot pass by acknowledging audio that nobody heard. The Web UI's own player passed the same file on 30 December 2026 at upstream revision `683a56f9`. That runner is not part of either repository yet.
 
 ### Connection tests
 
