@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks is ready but has not been run against a real model. The Swift bindings are tested against a local server. The device tests are planned, and no app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks has held the test conversation with Fish Audio. The Swift bindings and native audio are tested against a local server. One conversation has passed on a Mac with the command-line tool. There is no app yet, and nothing has run on an iPhone.
 
 ## 1. Replay session events in Rust
 
@@ -22,11 +22,11 @@ The MiniCPM suite also ports the [Web UI playback events](https://github.com/vll
 
 ### Connection tests
 
-[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. Unit tests in `omni-client` check that an API key reaches the server only in its header and is never sent unencrypted. No live server or hosted API has been tested yet.
+[`lifecycle.rs`](../crates/omni-core/tests/lifecycle.rs) replays opening, failing and closing a session without a network. [`mock_server.rs`](../crates/omni-client/tests/mock_server.rs) repeats the important cases over real sockets against a scripted local server, including timeouts, a server that stops responding, a stalled upload and an untrusted certificate. Unit tests in `omni-client` check that an API key reaches the server only in its header and is never sent unencrypted. They use no live server.
 
 ### Live API checks
 
-Before any Apple client exists, [`omni-live`](../crates/omni-live) runs the [device conversation](#3-run-the-same-conversation-on-each-device) against Fish Audio Realtime1-Mini. It plays recorded or synthesized speech at real-time pace, simulates the player and saves a redacted trace.
+Before any Apple client exists, [`omni-live`](../crates/omni-live) runs the [device conversation](#4-run-the-same-conversation-on-each-device) against Fish Audio Realtime1-Mini. It plays recorded or synthesized speech at real-time pace, simulates the player and saves a redacted trace.
 
 On a Mac, synthesize the speech once. The `live` folder is ignored by Git.
 
@@ -66,7 +66,27 @@ Results from a hosted API say nothing about vLLM-Omni. The stop behavior and pla
 
 Run them with `apple/build-core.sh` and `swift test --package-path apple`. CI also runs them on an iPhone simulator.
 
-## 3. Run the same conversation on each device
+## 3. Test native audio
+
+[`AudioTests.swift`](../apple/Tests/OmniCoreTests/AudioTests.swift) runs with `swift test` and needs no audio hardware. The audio engine renders on demand, so the tests can compare the samples that would reach the speaker.
+
+- An interruption over a local server silences the speaker, and the acknowledgement matches what was rendered.
+- A reply waits for its cushion, a short one plays once it is complete, and one that runs dry builds the cushion up again.
+- Captured audio arrives at the rate the backend asked for.
+
+Echo cancellation and real devices need a person. Echo cancellation made the recording 28 dB quieter on a MacBook Air, and in two calls the model never interrupted itself. On a Mac, this plays a recording and measures how much of it the microphone picks up. It sends and saves nothing.
+
+```sh
+swift run --package-path apple omni-talk check live/story.wav
+```
+
+Then talk to Fish Audio. The tool reads the key from `FISH_API_KEY` or asks for it. This sends what the microphone hears to Fish Audio, costs about $1.20 per hour and hangs up after three minutes.
+
+```sh
+swift run --package-path apple omni-talk
+```
+
+## 4. Run the same conversation on each device
 
 Start a fresh session for each row. Confirm that one spoken request and reply work through the microphone and speaker. Keep the session open throughout the following steps.
 
@@ -75,12 +95,12 @@ Start a fresh session for each row. Confirm that one spoken request and reply wo
 3. Type “Change my destination to Osaka.”
 4. Ask aloud “Where am I going, and how am I getting there?”
 
-Hosted runs come first. The self-hosted rows match the RFC.
+Hosted runs come first. The self-hosted rows match the RFC. The first two rows are from 29 December 2026. A second run of the command-line row left playback unverified, because the model apologized for more than five seconds after “Stop.”
 
 | Device | Backend | Playback | Session | Recall | Redacted trace |
 | --- | --- | --- | --- | --- | --- |
-| Command line | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
-| Mac | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
+| Command line, synthetic speech | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
+| Mac, `omni-talk` | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | iPhone | Fish Realtime1-Mini | Not run | Not run | Not run | Pending |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |
@@ -95,7 +115,7 @@ Score each check independently.
 
 Mark unavailable operations **unsupported** and explain which step was blocked. Leave any dependent checks that could not be performed as **not run**.
 
-## 4. Report timing and evidence
+## 5. Report timing and evidence
 
 Record the device model, OS version, server revision or hosted model name, profile settings and playback buffer size for each run. Attach one redacted trace per row with event times and pseudonymous identifiers. Exclude credentials, message contents and media.
 

@@ -119,7 +119,7 @@ fn is_typed(item: &Value) -> bool {
 }
 
 /// The server adds the message without answering it. Asking for an answer in
-/// the middle of a call is not documented and still needs a live check.
+/// the middle of a call is not documented, but works.
 fn create_message(text: &str, reply: bool) -> Vec<Value> {
     let mut events = vec![json!({"type": "conversation.item.create", "item": {
         "type": "message",
