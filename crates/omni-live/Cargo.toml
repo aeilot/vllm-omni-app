@@ -2,6 +2,7 @@
 name = "omni-live"
 version = "0.0.0"
 edition = "2024"
+license = "Apache-2.0"
 publish = false
 description = "Runs the test conversation against a real model"
 

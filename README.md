@@ -68,3 +68,7 @@ open apple/App/VLLMOmni.xcodeproj
 An iPhone also needs your development team. Put it in `apple/App/Local.xcconfig`, which Git ignores, rather than in the project.
 
 Model authors can help by sharing a minimal server configuration or a sanitized event sequence. For native audio, UI or device testing, mention the device and profile you can try in the [RFC discussion](https://github.com/vllm-project/vllm-omni/issues/13138).
+
+## License
+
+[Apache License 2.0](LICENSE), the same as vLLM-Omni.
