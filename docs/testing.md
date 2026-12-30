@@ -112,7 +112,7 @@ Hosted runs come first. The self-hosted rows match the RFC. The first four rows 
 | --- | --- | --- | --- | --- | --- |
 | Command line, synthetic speech | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
 | Mac, `omni-talk` | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
-| Mac app | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
+| Mac app | Fish Realtime1-Mini | Passed | Passed | Passed | Not published |
 | iPhone | Fish Realtime1-Mini | Passed | Passed | Passed | Not recorded |
 | Mac | `minicpm-native` | Not run | Not run | Not run | Pending |
 | Mac | `qwen3-turn --vad` | Not run | Not run | Not run | Pending |

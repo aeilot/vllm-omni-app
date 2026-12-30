@@ -24,7 +24,7 @@ Hosted APIs come first, because they let us test real conversations without a la
 
 | Backend | Runs on | Status |
 | --- | --- | --- |
-| Fish Audio Realtime1-Mini | Hosted API | Tested live on a Mac |
+| Fish Audio Realtime1-Mini | Hosted API | Tested live on a Mac and an iPhone |
 | Qwen-Omni Realtime | Hosted API | Planned |
 | MiniCPM-o 5.5 | Hosted API | Waiting for a confirmed protocol |
 | MiniCPM-o 5.5 | Your vLLM-Omni server | No typed text yet, so no profile here |
