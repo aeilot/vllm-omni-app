@@ -23,7 +23,9 @@ flowchart LR
 
 SwiftUI presents the transcript, microphone controls and text composer together. It shows when the model is listening, speaking or waiting for input. Switching input methods leaves the socket and conversation history intact. The [profile adapter](profiles.md) tells the view which controls are available and why an operation may be unavailable.
 
-The native audio layer owns microphone permissions, routing, capture and playback. The proposed Swift bindings use UniFFI. Audio transfers across the Swift–Rust boundary should be batched outside the realtime audio callback.
+The native audio layer owns microphone permissions, routing, capture and playback. The Swift bindings use UniFFI. Audio crosses the Swift–Rust boundary in batches, which belongs outside the realtime audio callback.
+
+The app starts a conversation, then waits for one event at a time and carries it out before asking for the next. This keeps a stop behind the audio it follows. Calls into Rust only add to a queue and never block. Each conversation runs on its own thread, so a busy interface cannot delay the core. It ends when the app closes or releases it.
 
 Rust owns the WebSocket, response tracking, interruption decisions and event replay. Keeping these together lets contributors reproduce timing bugs on Linux and reuse fixes across clients. The cost is an extra toolchain and debugging across the language boundary. Any future platform would still need bindings, a UI and native media integration.
 

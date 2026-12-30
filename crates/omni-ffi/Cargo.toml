@@ -1,0 +1,22 @@
+[package]
+name = "omni-ffi"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Swift bindings for the vLLM-Omni realtime client"
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen-swift"
+required-features = ["bindgen"]
+
+[dependencies]
+omni-client = { path = "../omni-client" }
+omni-core = { path = "../omni-core" }
+tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
+uniffi = "0.33"

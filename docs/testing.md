@@ -1,6 +1,6 @@
 # MVP test plan
 
-The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks is ready but has not been run against a real model. The Swift and device tests are planned, and no app results are available yet.
+The goal is to verify that an interruption stops playback and that voice and text share one session. The Rust replay cases run today. The tool for live API checks is ready but has not been run against a real model. The Swift bindings are tested against a local server. The device tests are planned, and no app results are available yet.
 
 ## 1. Replay session events in Rust
 
@@ -56,7 +56,15 @@ Results from a hosted API say nothing about vLLM-Omni. The stop behavior and pla
 
 ## 2. Exercise the Swift bindings
 
-Replay an interruption through the Swift bindings with a simulated native player. Check that the player receives the stop command for the correct response and playback generation. Return a partial frame count and inspect the outgoing acknowledgement. Discarded frames must contribute zero playback time. Mute during capture and verify that no further microphone data leaves the client.
+[`ConversationTests.swift`](../apple/Tests/OmniCoreTests/ConversationTests.swift) runs conversations through the bindings, the core and a real socket to a WebSocket server on the same device. A simulated player stands in for native audio.
+
+- An interruption stops the correct response and playback generation. The player returns a partial frame count, and discarded frames add nothing to the acknowledgement. This is the [first integration check](modules.md#first-integration-check).
+- Nothing captured while muted leaves the client. Audio captured before muting still does.
+- Typed text is available only where the server offers it, and arrives unchanged.
+- No event follows the end of a conversation, and releasing one hangs up.
+- Bad addresses and keys are refused, and a key never travels unencrypted.
+
+Run them with `apple/build-core.sh` and `swift test --package-path apple`. CI also runs them on an iPhone simulator.
 
 ## 3. Run the same conversation on each device
 

@@ -10,7 +10,7 @@ The client is built on a harness written in Rust. A realtime model endpoint only
 | Harness | The Rust core underneath, with session, interruption, playback and replay logic plus a profile for each backend |
 | Backend | A self-hosted server or hosted API that runs the model |
 
-**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Fish, Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server, never a real model. Fish Audio is the first hosted backend in the core. There is no runnable client yet. Device testing is pending.
+**Status — early development.** This repository contains the plans for [RFC #13138](https://github.com/vllm-project/vllm-omni/issues/13138) and the harness's Rust core, which replays Fish, Qwen and MiniCPM-o interruptions against a simulated player and connects over WebSocket. It has only been tested against a scripted local server, never a real model. Fish Audio is the first hosted backend in the core. Swift bindings carry a conversation to and from the core. There is no runnable client yet. Device testing is pending.
 
 ## One conversation across voice and text
 
@@ -44,10 +44,17 @@ The MVP uses each backend's existing API. Camera input and opt-in, read-only scr
 
 ## Contributing
 
-The Rust code has three crates. [`omni-core`](crates/omni-core) makes every session and playback decision without any I/O. [`omni-client`](crates/omni-client) adds the socket, TLS and timeouts. [`omni-live`](crates/omni-live) is a command-line tool that holds the test conversation with a [real model](docs/testing.md#live-api-checks). The tests need neither a model nor Apple hardware.
+The Rust code has four crates. [`omni-core`](crates/omni-core) makes every session and playback decision without any I/O. [`omni-client`](crates/omni-client) adds the socket, TLS and timeouts. [`omni-live`](crates/omni-live) is a command-line tool that holds the test conversation with a [real model](docs/testing.md#live-api-checks). [`omni-ffi`](crates/omni-ffi) exposes a conversation to Swift. The tests need neither a model nor Apple hardware.
 
 ```sh
 cargo test
+```
+
+The Swift package in [`apple`](apple) wraps the core for macOS and iOS. Building it takes a Mac with Apple silicon, Xcode and the two iOS targets from `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`. Run the script again whenever the Rust code changes. `apple/build-core.sh macos` skips iOS.
+
+```sh
+apple/build-core.sh
+swift test --package-path apple
 ```
 
 Model authors can help by sharing a minimal server configuration or a sanitized event sequence. For native audio, UI or device testing, mention the device and profile you can try in the [RFC discussion](https://github.com/vllm-project/vllm-omni/issues/13138).
