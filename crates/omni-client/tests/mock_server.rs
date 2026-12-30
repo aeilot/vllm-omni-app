@@ -125,7 +125,7 @@ impl Server {
         self.send(json!({"type": "session.created", "session": {}}))
             .await;
         self.send(json!({"type": "session.updated", "session": {
-            "capabilities": {"input_modes": ["append_audio_chunk", "append_text"]},
+            "capabilities": {"input_modes": ["append_audio_chunk", "append_text", "a secret mode"]},
         }}))
         .await;
         opening
@@ -264,9 +264,16 @@ async fn a_trace_has_the_timing_and_nothing_else() {
             "stopped",
             "reply_interrupted",
             "playback_ended",
+            "playback_ack",
             "server_error",
             "ended",
         ]
+    );
+    let ready = &trace.events()[1];
+    assert_eq!(ready["text_input"], "available");
+    assert_eq!(
+        ready["input_modes"],
+        json!(["append_audio_chunk", "append_text", "unrecognized"])
     );
     let ended = &trace.events()[7];
     assert_eq!(
@@ -275,8 +282,13 @@ async fn a_trace_has_the_timing_and_nothing_else() {
     );
     let took = ended["queue_clear_ms"].as_f64().unwrap();
     assert!((30.0..5000.0).contains(&took), "{took}");
-    assert_eq!(trace.events()[8]["code"], "unrecognized");
-    assert_eq!(trace.events()[9]["cause"], "closed_by_server");
+    let ack = &trace.events()[8];
+    assert_eq!(
+        (&ack["reply"], &ack["played_ms"]),
+        (&json!("r1"), &json!(50))
+    );
+    assert_eq!(trace.events()[9]["code"], "unrecognized");
+    assert_eq!(trace.events()[10]["cause"], "closed_by_server");
 }
 
 #[tokio::test]

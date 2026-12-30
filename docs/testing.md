@@ -136,6 +136,9 @@ The app offers to save such a trace when a call ends. It stays on the device unl
 | Field | Meaning |
 | --- | --- |
 | `at_ms` | Milliseconds since the app started connecting. |
+| `input_modes` | What the server says it takes, in `ready`. Left out if it lists nothing, as hosted APIs may. |
+| `text_input` | Whether typed text is `available`, in `ready`, or the reason why not. |
+| `playback_ack` | The client queued a `playback.ack` for sending. `played_ms` is the time it reported. Backends that track playback themselves get none. |
 | `stopped` | The core received an interruption and told the player to stop. |
 | `queue_clear_ms` | Time from `stopped` until the player had dropped its queue. |
 | `heard_ms` | How much of a reply the player handed to the device. |

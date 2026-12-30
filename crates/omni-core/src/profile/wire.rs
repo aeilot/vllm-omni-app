@@ -115,6 +115,25 @@ pub(super) fn playback_ack(response_id: &str, played_ms: u64) -> Value {
     })
 }
 
+/// The reply and played time in a playback report this client sends, for a
+/// trace. `None` for any other event.
+pub fn acknowledged_playback(event: &Value) -> Option<(&str, u64)> {
+    if event["type"] != "playback.ack" {
+        return None;
+    }
+    Some((event["response_id"].as_str()?, event["played_ms"].as_u64()?))
+}
+
+/// The input modes a server lists when it accepts a session, for a trace.
+/// `None` for any other event, or if it lists none.
+pub fn accepted_input_modes(event: &Value) -> Option<Vec<&str>> {
+    if event["type"] != "session.updated" {
+        return None;
+    }
+    let modes = event["session"]["capabilities"]["input_modes"].as_array()?;
+    Some(modes.iter().filter_map(Value::as_str).collect())
+}
+
 pub(super) fn clear_output(response_id: &str) -> Value {
     json!({"type": "output_audio_buffer.clear", "response_id": response_id})
 }
