@@ -47,4 +47,9 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet
+          xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" || {
+              # The quiet log names the failed tests but not the reasons.
+              xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"
+              exit 1
+            }

@@ -61,7 +61,7 @@ struct CallModelTests {
         try await until { !model.lines.isEmpty }
         model.hangUp()
         while let event = await peer.receive(), event["type"] != "session.close" {}
-        try await peer.send(["type": "session.closed"])
+        await peer.confirmClose()
         try await until { model.phase == .ended }
         #expect(model.notice == nil)
         #expect(model.lines.map(\.kind) == [.interrupted], "it was cut off")
