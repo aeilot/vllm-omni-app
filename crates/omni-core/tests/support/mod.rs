@@ -138,7 +138,7 @@ pub struct Replay {
     pub accepted: usize,
     pub anomalies: Vec<Anomaly>,
     pub rejected: Vec<TextUnavailable>,
-    pub ready: usize,
+    pub ready: Vec<Result<(), TextUnavailable>>,
     pub errors: Vec<ServerError>,
     pub ended: Vec<End>,
     /// Keeps player reports from reaching the session until released.
@@ -159,7 +159,7 @@ impl Replay {
             accepted: 0,
             anomalies: Vec::new(),
             rejected: Vec::new(),
-            ready: 0,
+            ready: Vec::new(),
             errors: Vec::new(),
             ended: Vec::new(),
             hold_reports: false,
@@ -211,7 +211,7 @@ impl Replay {
         for output in outputs {
             assert!(self.ended.is_empty(), "output after the session ended");
             match output {
-                Output::Ready => self.ready += 1,
+                Output::Ready { text_input } => self.ready.push(text_input),
                 Output::Ended(end) => self.ended.push(end),
                 Output::ServerError(error) => self.errors.push(error),
                 Output::Send(event) => self.sent.push(event),

@@ -152,7 +152,7 @@ fn text_waits_for_the_session() {
     replay.input(text(false));
     assert_eq!(replay.rejected, [TextUnavailable::NotReady]);
     assert!(replay.sent.is_empty());
-    assert_eq!(Replay::fish().session.text_input(), Ok(()));
+    assert_eq!(Replay::fish().ready, [Ok(())]);
 }
 
 #[test]

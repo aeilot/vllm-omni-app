@@ -47,8 +47,11 @@ pub enum Input {
 /// Work for the host, to be carried out in the order returned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
-    /// The server accepted the session. Input is possible from here on.
-    Ready,
+    /// The server accepted the session. Input is possible from here on, except
+    /// for text if `text_input` says why not.
+    Ready {
+        text_input: Result<(), TextUnavailable>,
+    },
     /// The session is over and the socket can be closed. Always the last output.
     Ended(End),
     /// The server refused one operation. The conversation continues.
@@ -268,7 +271,9 @@ impl Session {
             Action::Ready => {
                 if self.phase == Phase::Connecting {
                     self.phase = Phase::Ready;
-                    out.push(Output::Ready);
+                    out.push(Output::Ready {
+                        text_input: self.text_input(),
+                    });
                 }
             }
             // Before the session opens, no error leaves anything to continue.

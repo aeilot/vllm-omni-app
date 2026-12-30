@@ -126,7 +126,7 @@ async fn connected(profile: impl Profile + Send + 'static, timing: Timing) -> (A
     let mut app = App::start("ws", port, profile, timing);
     let mut server = Server::accept(&listener).await;
     server.open_session().await;
-    assert_eq!(app.next().await, Output::Ready);
+    assert!(matches!(app.next().await, Output::Ready { .. }));
     (app, server)
 }
 
@@ -145,7 +145,7 @@ async fn exchanges_a_session_and_audio() {
         "/v1/realtime?duplex=1&model=Qwen%2FQwen3-Omni-30B-A3B-Instruct&autostart=0"
     );
     assert_eq!(server.open_session().await["type"], "session.update");
-    assert_eq!(app.next().await, Output::Ready);
+    assert!(matches!(app.next().await, Output::Ready { .. }));
 
     app.send(Input::Captured(Pcm {
         samples: vec![3, 4],

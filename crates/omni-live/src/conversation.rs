@@ -386,7 +386,7 @@ impl Call {
 
     fn carry_out(&mut self, output: Output) {
         match output {
-            Output::Ready => {
+            Output::Ready { .. } => {
                 self.ready = Some(Instant::now());
                 self.trace.record("ready", json!({}));
             }
