@@ -1,6 +1,12 @@
 import OmniAudio
 import OmniCore
 
+#if os(macOS)
+    private let settings = "System Settings"
+#else
+    private let settings = "Settings"
+#endif
+
 /// Says in a sentence what went wrong and, where possible, what to do.
 func explain(_ error: any Error) -> String {
     switch error {
@@ -15,7 +21,7 @@ func explain(_ error: any Error) -> String {
     case StartError.OutOfResources:
         "The call could not start. Quit a few apps and try again."
     case AudioError.microphoneDenied:
-        "The microphone is not allowed. Turn it on in System Settings, under Privacy & Security."
+        "The microphone is not allowed. Turn it on in \(settings), under Privacy & Security."
     case AudioError.noMicrophone:
         "There is no microphone. Connect one and call again."
     case AudioError.unstableDevice:

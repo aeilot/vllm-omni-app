@@ -38,18 +38,25 @@ jobs:
       - run: apple/build-core.sh
       - run: swift test
         working-directory: apple
-      - name: Build the Mac app
+      - name: Build the app for Mac and iPhone
         run: |
-          xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
-            -destination 'platform=macOS,arch=arm64' -quiet
+          for destination in 'platform=macOS,arch=arm64' 'generic/platform=iOS'; do
+            xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
+              -destination "$destination" -quiet CODE_SIGNING_ALLOWED=NO
+          done
       - name: Test on an iPhone simulator
         working-directory: apple
         run: |
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          # A simulator that is still starting up can stall tests for minutes.
+          xcrun simctl bootstatus "$device" -b
           xcodebuild test -scheme OmniCore-Package -destination "id=$device" -quiet \
             -resultBundlePath "$RUNNER_TEMP/tests.xcresult" || {
               # The quiet log names the failed tests but not the reasons.
               xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"
+              xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/tests.xcresult" |
+                jq -r '.. | objects | select(.nodeType == "Test Case") |
+                  "\(.duration)  \(.result)  \(.name)"'
               exit 1
             }

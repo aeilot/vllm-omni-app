@@ -73,35 +73,75 @@ struct CallView: View {
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: 12) {
-            if model.isLive { ActivityView(model: model) }
-            Spacer()
-            Button(
-                model.isMuted ? "Unmute" : "Mute",
-                systemImage: model.isMuted ? "mic.slash.fill" : "mic.fill",
-                action: model.toggleMute
-            )
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            .disabled(!model.isLive)
-            .help("Stop sending your voice. The call goes on.")
-            Button("Stop", systemImage: "stop.fill", action: model.stopReply)
-                .keyboardShortcut(".")
-                .disabled(!model.isLive)
-                .help("Stop what the model is saying")
-            Button("Hang Up", systemImage: "phone.down.fill", role: .destructive) {
-                model.hangUp()
+    #if os(macOS)
+        private var controls: some View {
+            HStack(spacing: 12) {
+                if model.isLive { ActivityView(model: model) }
+                Spacer()
+                muteButton
+                stopButton
+                hangUpButton
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            .controlSize(.large)
         }
-        .controlSize(.large)
+    #else
+        /// A phone is too narrow for one row.
+        private var controls: some View {
+            VStack(spacing: 14) {
+                if model.isLive { ActivityView(model: model) }
+                HStack(spacing: 10) {
+                    muteButton.buttonStyle(.bordered)
+                    stopButton.buttonStyle(.bordered)
+                    hangUpButton
+                }
+                .labelStyle(StackedLabelStyle())
+            }
+        }
+    #endif
+
+    private var muteButton: some View {
+        Button(
+            model.isMuted ? "Unmute" : "Mute",
+            systemImage: model.isMuted ? "mic.slash.fill" : "mic.fill",
+            action: model.toggleMute
+        )
+        .keyboardShortcut("m", modifiers: [.command, .shift])
+        .disabled(!model.isLive)
+        .help("Stop sending your voice. The call goes on.")
+    }
+
+    private var stopButton: some View {
+        Button("Stop", systemImage: "stop.fill", action: model.stopReply)
+            .keyboardShortcut(".")
+            .disabled(!model.isLive)
+            .help("Stop what the model is saying")
+    }
+
+    private var hangUpButton: some View {
+        Button("Hang Up", systemImage: "phone.down.fill", role: .destructive) {
+            model.hangUp()
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.red)
     }
 
     private func send() {
         if model.send(draft) { draft = "" }
     }
 }
+
+#if os(iOS)
+    /// Equal, thumb-sized buttons with the title below the symbol.
+    private struct StackedLabelStyle: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            VStack(spacing: 4) {
+                configuration.icon.font(.title3).frame(height: 24)
+                configuration.title.font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+#endif
 
 /// Shows the user's voice and the model's side by side, since both can be
 /// active at once.

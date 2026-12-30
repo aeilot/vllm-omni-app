@@ -69,6 +69,17 @@ struct CallModelTests {
         #expect(model.lines.isEmpty)
     }
 
+    @Test func hangingUpForTheUserSaysWhy() async throws {
+        let (server, peer) = try await openQwen()
+        defer { withExtendedLifetime(server) {} }
+        #expect(model.isInCall)
+        model.hangUp(because: "You left.")
+        await peer.confirmClose()
+        try await until { !model.isInCall }
+        #expect(model.phase == .ended)
+        #expect(model.notice == "You left.")
+    }
+
     @Test func textIsSentOnlyWhereTheServerTakesIt() async throws {
         let (qwen, _) = try await openQwen()
         defer { withExtendedLifetime(qwen) {} }
