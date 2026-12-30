@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "OmniCore", targets: ["OmniCore"]),
         .library(name: "OmniAudio", targets: ["OmniAudio"]),
+        .library(name: "OmniUI", targets: ["OmniUI"]),
     ],
     targets: [
         .binaryTarget(name: "OmniCoreFFI", path: ".build-core/OmniCoreFFI.xcframework"),
@@ -17,7 +18,8 @@ let package = Package(
             linkerSettings: [.linkedFramework("Security")]
         ),
         .target(name: "OmniAudio", dependencies: ["OmniCore"]),
+        .target(name: "OmniUI", dependencies: ["OmniAudio"]),
         .executableTarget(name: "omni-talk", dependencies: ["OmniAudio"]),
-        .testTarget(name: "OmniCoreTests", dependencies: ["OmniCore", "OmniAudio"]),
+        .testTarget(name: "OmniCoreTests", dependencies: ["OmniCore", "OmniAudio", "OmniUI"]),
     ]
 )

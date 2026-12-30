@@ -38,6 +38,10 @@ jobs:
       - run: apple/build-core.sh
       - run: swift test
         working-directory: apple
+      - name: Build the Mac app
+        run: |
+          xcodebuild build -project apple/App/VLLMOmni.xcodeproj -scheme vLLM-Omni \
+            -destination 'platform=macOS,arch=arm64' -quiet
       - name: Test on an iPhone simulator
         working-directory: apple
         run: |

@@ -38,6 +38,7 @@ final class PlaybackQueue: Sendable {
     }
 
     var underruns: Int { state.withLock { $0.underruns } }
+    var isPlaying: Bool { state.withLock { $0.flowing && $0.queued > 0 } }
 
     func play(_ id: PlaybackId, _ samples: [Float]) {
         guard !samples.isEmpty else { return }
